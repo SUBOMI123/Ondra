@@ -522,8 +522,99 @@ else:
         ("Desk 6", 3.7, -25.6, 1, False, 1, None),
     ]
 PERSON_TEMPLATE = None
+
+
+def cloth(name, color, rough=0.75, sheen=0.0):
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = rough
+    if sheen:
+        b.inputs["Sheen Weight"].default_value = sheen
+    return m
+
+
+def skin(name, color):
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = 0.5
+    b.inputs["Subsurface Weight"].default_value = 0.0  # scatter washed the tone out to white in these renders
+    b.inputs["Subsurface Radius"].default_value = (0.9, 0.45, 0.3)
+    b.inputs["Subsurface Scale"].default_value = 0.02
+    return m
+
+
+# Interim dressed stand-ins (founder, 2026-11-28): clothes, skin, shoes and hair painted onto the seated body by
+# region, so the test renders read as staff at their desks. Not for the site: real people are photoscans (README).
+OUTFITS = {
+    "Sales": {"top": cloth("Daniel shirt", (0.72, 0.71, 0.69), 0.7, 0.2), "legs": cloth("Daniel trousers", (0.025, 0.027, 0.032)),
+              "skin": skin("Daniel skin", (0.24, 0.13, 0.085)), "hair": (0.02, 0.015, 0.012), "long_hair": False},
+    "Service": {"top": cloth("Maria polo", (0.012, 0.022, 0.06), 0.8, 0.3), "legs": cloth("Maria trousers", (0.02, 0.02, 0.022)),
+                "skin": skin("Maria skin", (0.38, 0.22, 0.15)), "hair": (0.035, 0.022, 0.015), "long_hair": True},
+    "Owner": {"top": cloth("Owner jacket", (0.035, 0.035, 0.04), 0.6, 0.15), "legs": cloth("Owner trousers", (0.03, 0.03, 0.034)),
+              "skin": skin("Owner skin", (0.11, 0.055, 0.035)), "hair": (0.05, 0.05, 0.05), "long_hair": False},
+}
+M["shoe"] = cloth("Shoes", (0.012, 0.01, 0.01), 0.35)
+
+
+def dressed_person(key):
+    """A seated stand-in for one person: the body painted by region (head and hands skin, a top, trousers, shoes),
+    plus a hair shell. Returns (body template, hair template)."""
+    o = OUTFITS[key]
+    body, hc, hr = agent_mod.build_template(args.human or f"{A}/human/base.obj", o["top"], name=f"{key} template")
+    me = body.data
+    me.materials.clear()
+    for mat in (o["top"], o["legs"], o["skin"], M["shoe"]):
+        me.materials.append(mat)
+    # The hands are the front-most part above the lap (seated, the knees reach further forward than the hands).
+    y_front = min(p.center.y for p in me.polygons if p.center.z > 0.64)
+    for poly in me.polygons:
+        c = poly.center
+        if (c - hc).length < hr * 1.2 or (abs(c.x - hc.x) < 0.075 and hc.z - hr * 1.9 < c.z < hc.z - hr * 0.8):
+            poly.material_index = 2  # face, head and neck
+        elif c.y < y_front + 0.13 and c.z > 0.64:
+            poly.material_index = 2  # hands, reaching forward
+        elif c.z < 0.09:
+            poly.material_index = 3  # shoes
+        elif c.z < 0.6:
+            poly.material_index = 1  # trousers
+        else:
+            poly.material_index = 0  # shirt, polo or jacket
+    # Hair: a shell over the top and back of the head (longer, with a low bun, for Maria).
+    hair_mat = cloth(f"{key} hair", o["hair"], 0.6)  # no sheen: it renders near-white under these lights
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=32, ring_count=16, location=(hc.x, hc.y + hr * 0.12, hc.z + hr * 0.28))
+    hair = bpy.context.active_object
+    hair.name = f"{key} hair template"
+    hair.scale = (hr * 1.04, hr * 1.12, hr * (0.85 if o["long_hair"] else 0.72))
+    bpy.ops.object.transform_apply(scale=True)
+    if o["long_hair"]:
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=hr * 0.42, segments=24, ring_count=12, location=(hc.x, hc.y + hr * 1.05, hc.z - hr * 0.35))
+        bun = bpy.context.active_object
+        bpy.ops.object.select_all(action="DESELECT")
+        bun.select_set(True)
+        hair.select_set(True)
+        bpy.context.view_layer.objects.active = hair
+        bpy.ops.object.join()
+    bpy.ops.object.shade_smooth()
+    hair.data.materials.append(hair_mat)
+    hair.hide_render = True
+    hair.hide_viewport = True
+    return body, hair
+
+
+def place_person(key, name, loc, rot_z):
+    body, hair = PEOPLE[key]
+    fig = agent_mod.place(body, f"{name} person", loc, rot_z)
+    h = bpy.data.objects.new(f"{name} hair", hair.data)
+    h.location, h.rotation_euler = loc, (0, 0, rot_z)
+    bpy.context.scene.collection.objects.link(h)
+    return fig
+
+
+PEOPLE = {}
 if args.story == "people":
-    PERSON_TEMPLATE, _hc, _hr = agent_mod.build_template(args.human or f"{A}/human/base.obj", M["person"], name="Person template")
+    PEOPLE = {k: dressed_person(k) for k in OUTFITS}
 for name, x, y, side, has_headset, mons, who in STATIONS:
     face_wall = math.radians(-90) if side < 0 else math.radians(90)  # turns the figure's -Y towards the wall
     desk(f"{name} desk", (x, y, 0), face_wall + math.pi, monitors=mons)
@@ -534,7 +625,7 @@ for name, x, y, side, has_headset, mons, who in STATIONS:
         if has_headset:
             headset(name, fig)
     elif who == "person":
-        agent_mod.place(PERSON_TEMPLATE, f"{name} person", seat, face_wall)
+        place_person(name, name, seat, face_wall)
     pendant(x - side * 0.6, y, light=True)
 
 if args.story == "people":
@@ -654,7 +745,7 @@ dparts.append(led)
 parent_to(dparts, exec_desk)
 office_chair("Owner chair", (0, OY - 1.2, 0), 0.0, seat_z=0.5)
 if args.story == "people":
-    agent_mod.place(PERSON_TEMPLATE, "Owner person", Vector((0, OY - 1.2, 0)), 0.0)  # you, at your desk
+    place_person("Owner", "Owner", Vector((0, OY - 1.2, 0)), 0.0)  # you, at your desk
 lamp = import_gltf(f"{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf")
 group(lamp, "Owner lamp", (-0.8, OY - 0.4, 0.77), rot_z=math.radians(160), scale=1.0)
 for o in lamp:
