@@ -1163,3 +1163,16 @@ STATUS "Known gaps".
 - **Where to see it:** `GET /settings/usage?month=YYYY-MM` (a dealership's admins) and, for every dealership at once,
   `python -m ondra_api.services.usage --month YYYY-MM` (needs the owner database URL, so run it where migrations run).
 - TODO(verify): whether LiveKit's LLM `input_tokens` includes cached tokens (the report assumes so).
+
+## 2026-11-28: No dead air on calls
+
+- **After a handoff** the same reply ends with "Is there anything else I can help with?". The reply after a handoff
+  is still cut short (it stops the agent repeating itself), which is why there used to be silence. Ondra also asks if
+  there's anything else once a request is done, but not after every sentence.
+- **Long silences:** when both sides have been quiet for 10 seconds (LiveKit's `user_away_timeout`), Ondra asks
+  "Are you still there?", then once more, then says goodbye and hangs up. A caller who asked for a moment ("hold on,
+  let me find my VIN") first gets "Take your time, I'm still here." Speaking resets the count. Not during a transfer.
+- **A hang-up for silence isn't a lost lead:** if the caller had asked for something and nothing was lined up (no
+  handoff, no booking), a callback task goes to sales. The call's outcome is `went_quiet`.
+- 10 seconds rather than LiveKit's default 15: on a phone, 15 seconds of silence already feels like the line dropped.
+  Tune after real calls.

@@ -460,3 +460,57 @@ async def test_cancel_move_and_repair_status_need_a_code_on_a_call():
     assert desk.check_code("111111")["verified"] is False
     desk.code_hash, desk.code_tries = hashlib.sha256(b"481516").hexdigest(), 0
     assert desk.check_code("4 8 1 5 1 6")["verified"] is True and desk.caller_verified
+
+
+# --- dead air (founder, 2026-11-28) -----------------------------------------------------------------------------
+
+def _quiet_desk(transcript):
+    from types import SimpleNamespace
+
+    from ondra_voice.desk import CallDesk
+
+    return CallDesk(plan=SimpleNamespace(tenant_id=uuid.uuid4(), contact_id=uuid.uuid4(), call_id=uuid.uuid4()),
+                    dealer=SimpleNamespace(name="Ondra"), customer=None, contact_context=None, checks=ReplyContext(),
+                    transcript=transcript)
+
+
+def test_a_quiet_line_gets_two_check_ins_then_a_goodbye():
+    desk = _quiet_desk([{"who": "caller", "text": "Is the RAV4 still there?"}])
+    assert desk.on_silence() == ("say", "Are you still there?")
+    assert desk.on_silence()[0] == "say"
+    action, words = desk.on_silence()
+    assert action == "hang_up" and "Goodbye" in words and desk.ended_by_silence
+    # Speaking again starts the count over.
+    desk2 = _quiet_desk([{"who": "caller", "text": "hi"}])
+    desk2.on_silence()
+    desk2.caller_spoke()
+    assert desk2.on_silence() == ("say", "Are you still there?")
+
+
+def test_a_caller_who_asked_for_a_moment_gets_patience_first():
+    desk = _quiet_desk([{"who": "caller", "text": "Hold on, let me find my VIN"}])
+    assert desk.on_silence() == ("say", "Take your time, I'm still here.")
+    assert desk.on_silence() == ("say", "Are you still there?")
+
+
+async def test_hanging_up_on_silence_leaves_a_callback_only_when_needed(monkeypatch):
+    desk = _quiet_desk([{"who": "caller", "text": "Can someone call me about financing?"}])
+    calls = []
+
+    async def fake_run(name, args):
+        calls.append((name, args))
+
+    monkeypatch.setattr(desk, "run", fake_run)
+    desk.ended_by_silence = True
+    desk.follow_up_on_silence()
+    await desk.settle()
+    assert calls and calls[0][0] == "handoff" and "went quiet" in calls[0][1]["brief"]
+    # Already handed off, or nothing was ever said: no task.
+    for transcript, tools in (([{"who": "caller", "text": "x"}], ["handoff"]), ([], [])):
+        d = _quiet_desk(transcript)
+        d.tools_called, d.ended_by_silence = tools, True
+        monkeypatch.setattr(d, "run", fake_run)
+        calls.clear()
+        d.follow_up_on_silence()
+        await d.settle()
+        assert calls == []

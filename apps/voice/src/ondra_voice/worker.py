@@ -141,7 +141,32 @@ def build_session(desk: CallDesk) -> AgentSession[CallDesk]:
             preemptive_generation={"enabled": True},
         ),
         tools=[end_call_tool()],
+        # Both quiet this long and LiveKit marks the caller "away"; watch_silence decides what Ondra does about it.
+        user_away_timeout=SILENCE_SECONDS,
     )
+
+
+SILENCE_SECONDS = 10.0
+
+
+def watch_silence(session: AgentSession, desk: CallDesk) -> None:
+    """Dead air (founder, 2026-11-28): after a quiet spell ask "Are you still there?", twice, then say goodbye and
+    hang up, leaving a callback task if they'd asked for something nobody is following up."""
+
+    @session.on("user_state_changed")
+    def _state(ev) -> None:
+        if ev.new_state == "speaking":
+            desk.caller_spoke()
+        elif ev.new_state == "away" and not desk.transferred_to:
+            asyncio.create_task(_act())
+
+    async def _act() -> None:
+        action, words = desk.on_silence()
+        handle = session.say(words, allow_interruptions=action == "say")
+        if action == "hang_up":
+            desk.follow_up_on_silence()
+            await handle.wait_for_playout()
+            session.shutdown()  # the close handler stores the call and ends the room
 
 
 def end_call_tool() -> EndCallTool:
@@ -195,6 +220,7 @@ async def entrypoint(ctx: JobContext) -> None:
     desk = await CallDesk.open(plan)
     session = build_session(desk)
     record_conversation(session, desk)
+    watch_silence(session, desk)
     # The speech-to-text bake-off: other models listen to the same caller audio (VOICE_STT_SHADOW; off by default).
     shadow = Shadow(shadow_models(), desk.vocabulary or [desk.dealer.name])
     done = asyncio.Event()
@@ -207,7 +233,7 @@ async def entrypoint(ctx: JobContext) -> None:
             metrics["stt_shadow"] = await shadow.stop()
         await finish_call(
             plan.tenant_id, plan.call_id, handled_by="staff" if desk.transferred_to else "ai",
-            outcome="transferred" if desk.transferred_to else "handled", transcript=desk.transcript,
+            outcome="transferred" if desk.transferred_to else "went_quiet" if desk.ended_by_silence else "handled", transcript=desk.transcript,
             metrics=metrics, transferred_to_user_id=desk.transferred_to.user_id if desk.transferred_to else None,
         )
         done.set()
