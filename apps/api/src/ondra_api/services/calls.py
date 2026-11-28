@@ -333,7 +333,7 @@ async def summarize_text(lines: str) -> str:
     from ondra_core.agent.llm import AnthropicLLM
 
     llm = AnthropicLLM(api_key=s.anthropic_api_key, model=s.model_fast, effort="low", base_url=s.anthropic_api_base,
-                       max_tokens=2000)
+                       max_tokens=2000, purpose="call_summary")
     system = [{"type": "text", "text": "Summarise this dealership phone call for the sales or service team in two or three "
                                        "plain sentences: who called, what they wanted, what was agreed or booked, and "
                                        "what the team needs to do next. No preamble."}]

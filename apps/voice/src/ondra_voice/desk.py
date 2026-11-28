@@ -67,6 +67,10 @@ class CallDesk:
     code_hash: str | None = None
     code_tries: int = 0
     caller_verified: bool = False
+    # Long silences (founder, 2026-11-28): ask twice if they're still there, then say goodbye and hang up.
+    silence_checks: int = 0
+    silence_grace_used: bool = False  # they asked for a moment ("hold on, let me find it"): one patient check first
+    ended_by_silence: bool = False
     # Quick fillers: whether one was said this turn and last turn, and which phrase comes next.
     filled_this_turn: bool = False
     filled_last_turn: bool = False
@@ -294,6 +298,37 @@ class CallDesk:
             return {**args, key: self.slot_aliases[args[key]]}
         return args
 
+    def on_silence(self) -> tuple[str, str]:
+        """What to do when the line has been quiet for a while (LiveKit's "user away"): ("say", words) or
+        ("hang_up", goodbye). Two check-ins, then goodbye. A caller who asked for a moment gets a patient one first."""
+        said = next((t["text"] for t in reversed(self.transcript) if t["who"] == "caller"), "")
+        if not self.silence_grace_used and _HOLDING.search(said):
+            self.silence_grace_used = True
+            return "say", "Take your time, I'm still here."
+        self.silence_checks += 1
+        if self.silence_checks == 1:
+            return "say", "Are you still there?"
+        if self.silence_checks == 2:
+            return "say", "Hello? I can't hear you. Are you still there?"
+        self.ended_by_silence = True
+        return "hang_up", f"I'll let you go for now. Call {self.dealer.name} back any time. Goodbye."
+
+    def caller_spoke(self) -> None:
+        self.silence_checks, self.silence_grace_used = 0, False
+
+    def follow_up_on_silence(self) -> None:
+        """The line went quiet and we hung up. If they'd asked for something and nobody was lined up to follow up
+        (no handoff, no booking), leave the team a callback task: a dropped call shouldn't be a lost customer."""
+        if not self.ended_by_silence or {"handoff", "book_appointment"} & set(self.tools_called):
+            return
+        said = [t["text"] for t in self.transcript if t["who"] == "caller" and t["text"].strip()]
+        if not said:
+            return  # nothing was asked: a pocket dial or a hang-up, not a lead
+        brief = (f"The caller went quiet and Ondra ended the call after asking twice if they were still there. "
+                 f"Last thing they said: \"{said[-1][:200]}\". Please call them back.")
+        self.pending.append(asyncio.create_task(self.run("handoff", {
+            "reason": "other", "brief": brief, "urgency": "normal", "target_role": "sales"})))
+
     def follow_up_on_block(self, problems: list[str]) -> None:
         """The spoken check replaced a sentence and told the caller a person will follow up: make that true.
         One task per call, and none if the agent already handed off."""
@@ -360,6 +395,11 @@ async def _backend(db, plan: CallPlan, dealer: DealerFacts) -> DbToolBackend:
     return DbToolBackend(db, contact=contact, conversation=conv, price_disclosure=dealer.price_disclosure,
                          open_now=dealer.open_now)
 
+
+# "Hold on, let me find it": the caller asked for a moment, so a silence isn't them being gone.
+_HOLDING = re.compile(r"\b(hold on|hang on|one (?:sec|second|moment|minute)|just a (?:sec|second|moment|minute)|"
+                      r"give me a (?:sec|second|moment|minute)|let me (?:check|find|look|grab|get|see)|bear with me)\b",
+                      re.IGNORECASE)
 
 # Actions a caller can only take after proving the number on file is theirs.
 NEEDS_CODE = {"reschedule_or_cancel", "get_repair_order_status"}

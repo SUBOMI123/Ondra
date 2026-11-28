@@ -23,6 +23,7 @@ from ondra_api.routers import (
     team,
     webhooks,
 )
+from ondra_api.services import usage
 
 if problems := get_settings().public_site_problems():
     raise SystemExit("Refusing to start on a public site: " + "; ".join(problems) + ". Set them as secrets.")
@@ -33,6 +34,7 @@ def docs_options(settings: Settings) -> dict:
 
 
 app = FastAPI(title="Ondra API", version="0.1.0", **docs_options(get_settings()))
+usage.install()  # every model call is charged to its dealership, for the cost report
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().app_base_url],

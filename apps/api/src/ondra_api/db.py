@@ -1,6 +1,7 @@
 """Database access. Every request that touches dealer data runs inside `tenant_session`, which sets the tenant
 for the transaction so Postgres row-level security filters every read and checks every write."""
 
+import contextvars
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,9 +29,14 @@ def sessionmaker() -> async_sessionmaker[AsyncSession]:
     return _sessions
 
 
+# The dealership whose work is running now, so bookkeeping (model usage) is charged to the right one.
+current_tenant: contextvars.ContextVar[uuid.UUID | None] = contextvars.ContextVar("current_tenant", default=None)
+
+
 @asynccontextmanager
 async def tenant_session(tenant_id: uuid.UUID) -> AsyncIterator[AsyncSession]:
     """A session whose transaction can only see and write `tenant_id`'s rows. Commits on success."""
+    current_tenant.set(tenant_id)
     async with sessionmaker()() as session, session.begin():
         # set_config(..., true) is transaction-local, so the setting can't leak to the next pooled use.
         await session.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)})

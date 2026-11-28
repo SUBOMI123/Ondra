@@ -66,6 +66,15 @@ Each step ends with its acceptance tests passing and a demo, then stops for revi
 - **Calls join after Step 5.** Phone calls are dealers' busiest channel, so the pilot is only fully representative from here.
 - **Automatic replies** are turned on channel by channel once the dealer trusts the drafts, which is the same path the website describes.
 
+## After the first pilots
+
+Ideas agreed with the founder, parked until a pilot is running. Not in BUILD_PLAN §12 yet.
+
+| Item | What | Notes |
+|---|---|---|
+| **Choice of voice** (founder, 2026-11-28) | One set of 5 voices for all of Ondra; each dealership picks one in Settings > Voice, with a play button reading a real dealership sentence. Applies from the next call. | Proposed mix: warm female (the current default), calm professional male, younger upbeat female, deeper older male, bilingual English/Spanish. Each voice must read prices, times, stock numbers, VINs and names correctly, and pass the latency check, before it's offered; final pick by blind test. About a day to build the setting and preview; the testing is the real work. No cloning a dealer's own voice: callers would think they're talking to the owner. |
+| **Re-engagement, then marketing** (founder, 2026-11-28) | One-to-one, not blasts: when a car arrives that matches what an old lead asked for, Ondra drafts a personal message ("the white RAV4 you asked about just came in") and a person approves it. In order: (1) capture marketing consent properly, a checkbox on forms recorded as written consent (consents already separate `marketing` from `transactional`); (2) new-arrival matches by email first, a person approving each batch; (3) texting campaigns last, only to people with written consent, after a separate marketing A2P campaign for Ondra and each dealer, ideally after counsel reviews it. | Marketing texts need express written consent (TCPA, $500 to $1,500 per text); verbal consent on a call doesn't count. Today's A2P registrations say no marketing is sent. Mass email blasts are left to the dealer's CRM. Uses what's built: deals' vehicle of interest, the inventory feed, approved follow-ups, quiet hours, opt-outs on every channel. Email needs a separate Postmark stream so promotions can't hurt delivery of confirmations and replies. |
+
 ## Rules that apply throughout
 
 From `CLAUDE.md`: tenant isolation proven by tests, a mock for every external service, `docker compose up` with no real accounts, unverified API details behind interfaces marked `TODO(verify)`, and decisions logged in `docs/DECISIONS.md`. The product rules (VIPs never get AI, opt-outs block every channel, consent before automated outreach, no price or date commitments without policy, dealers keep their numbers) get tests from the step that first touches them.

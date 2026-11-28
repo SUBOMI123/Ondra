@@ -1145,3 +1145,34 @@ STATUS "Known gaps".
   60-second total limit; the agent's car lookup is an exact match and gives no price for a sold or held car; voice and
   bridge logs no longer carry names, numbers or sentences; containers run as a non-root user; `.env` is excluded
   from image builds.
+
+## 2026-11-28: Per-dealer usage and cost
+
+- **Why:** pricing (founder, 2026-11-28) should come from real cost per dealer, and voice minutes are the big unknown.
+- **What's counted, exactly, from our own records:** call minutes and the minutes Ondra was on the line; per call,
+  LiveKit's usage (voice model tokens, voice characters, transcription seconds), stored on the call record when it
+  ends; texts in and out per channel with SMS segments counted the way carriers bill (GSM-7 160/153, UCS-2 70/67);
+  every other language-model call (replies, the owner's assistant, call summaries, routing) as a row in `ai_usage`,
+  charged to the dealership whose work it was (`db.current_tenant`, set by `tenant_session`), with RLS like every
+  dealer table.
+- **Prices:** Claude's are built in, from Anthropic's price list as given in the Claude API reference (Sonnet 5.5
+  $2/$10 per million tokens, cache reads $0.10; Haiku 5.5 $0.10/$0.50, cache reads $0.01). Twilio, LiveKit,
+  transcription and voice rates are settings (`COST_*`) copied from each bill: unset, the report shows the quantity
+  and "rate not set" instead of guessing. Alternative considered: built-in estimates for those too; rejected because
+  they'd be invented numbers presented as costs.
+- **Where to see it:** `GET /settings/usage?month=YYYY-MM` (a dealership's admins) and, for every dealership at once,
+  `python -m ondra_api.services.usage --month YYYY-MM` (needs the owner database URL, so run it where migrations run).
+- TODO(verify): whether LiveKit's LLM `input_tokens` includes cached tokens (the report assumes so).
+
+## 2026-11-28: No dead air on calls
+
+- **After a handoff** the same reply ends with "Is there anything else I can help with?". The reply after a handoff
+  is still cut short (it stops the agent repeating itself), which is why there used to be silence. Ondra also asks if
+  there's anything else once a request is done, but not after every sentence.
+- **Long silences:** when both sides have been quiet for 10 seconds (LiveKit's `user_away_timeout`), Ondra asks
+  "Are you still there?", then once more, then says goodbye and hangs up. A caller who asked for a moment ("hold on,
+  let me find my VIN") first gets "Take your time, I'm still here." Speaking resets the count. Not during a transfer.
+- **A hang-up for silence isn't a lost lead:** if the caller had asked for something and nothing was lined up (no
+  handoff, no booking), a callback task goes to sales. The call's outcome is `went_quiet`.
+- 10 seconds rather than LiveKit's default 15: on a phone, 15 seconds of silence already feels like the line dropped.
+  Tune after real calls.

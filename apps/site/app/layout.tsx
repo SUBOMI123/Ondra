@@ -12,8 +12,11 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title,
   description,
-  openGraph: { title, description, type: "website", siteName: "Ondra" },
-  twitter: { card: "summary_large_image", title, description },
+  // The link preview (iMessage, WhatsApp, Slack, LinkedIn). Without one, apps picked the largest picture on the page,
+  // the floor tour's robot desks. Source: design/brand/og (re-render with the HTML there).
+  openGraph: { title, description, type: "website", siteName: "Ondra",
+               images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Ondra: your dealership, fully staffed." }] },
+  twitter: { card: "summary_large_image", title, description, images: ["/og.jpg"] },
   icons: { icon: "/favicon.svg" },
 };
 

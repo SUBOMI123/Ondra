@@ -436,3 +436,19 @@ async def put_branding(body: BrandingIn, request: Request,
     await db.flush()
     _audit(db, caller, request, "settings.branding", f"tenant:{t.id}", before, {"logo": bool(logo), "logo_dark": bool(dark and logo)})
     return _branding(t)
+
+
+@router.get("/usage")
+async def usage_report(month: str | None = None,
+                       ctx: tuple[Caller, AsyncSession] = Depends(require(Perm.SETTINGS_MANAGE))) -> dict:
+    """This dealership's usage and our estimated cost for a month (YYYY-MM, default this month). Admins only."""
+    import re
+    from datetime import date
+
+    from ondra_api.services import usage
+
+    month = month or date.today().strftime("%Y-%m")
+    if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", month):
+        raise HTTPException(422, "Give the month as YYYY-MM.")
+    _caller, db = ctx
+    return await usage.monthly(db, month)

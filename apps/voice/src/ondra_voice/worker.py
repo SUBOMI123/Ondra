@@ -141,7 +141,32 @@ def build_session(desk: CallDesk) -> AgentSession[CallDesk]:
             preemptive_generation={"enabled": True},
         ),
         tools=[end_call_tool()],
+        # Both quiet this long and LiveKit marks the caller "away"; watch_silence decides what Ondra does about it.
+        user_away_timeout=SILENCE_SECONDS,
     )
+
+
+SILENCE_SECONDS = 10.0
+
+
+def watch_silence(session: AgentSession, desk: CallDesk) -> None:
+    """Dead air (founder, 2026-11-28): after a quiet spell ask "Are you still there?", twice, then say goodbye and
+    hang up, leaving a callback task if they'd asked for something nobody is following up."""
+
+    @session.on("user_state_changed")
+    def _state(ev) -> None:
+        if ev.new_state == "speaking":
+            desk.caller_spoke()
+        elif ev.new_state == "away" and not desk.transferred_to:
+            asyncio.create_task(_act())
+
+    async def _act() -> None:
+        action, words = desk.on_silence()
+        handle = session.say(words, allow_interruptions=action == "say")
+        if action == "hang_up":
+            desk.follow_up_on_silence()
+            await handle.wait_for_playout()
+            session.shutdown()  # the close handler stores the call and ends the room
 
 
 def end_call_tool() -> EndCallTool:
@@ -170,6 +195,9 @@ def record_conversation(session: AgentSession, desk: CallDesk) -> None:
 
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
+    from ondra_api.services import usage
+
+    usage.install()  # LiveKit may run each call in its own process: make sure model calls here are charged
     await ctx.connect()
     caller = await ctx.wait_for_participant(kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
     from_number, to_number, call_sid = sip_facts(caller)
@@ -192,6 +220,7 @@ async def entrypoint(ctx: JobContext) -> None:
     desk = await CallDesk.open(plan)
     session = build_session(desk)
     record_conversation(session, desk)
+    watch_silence(session, desk)
     # The speech-to-text bake-off: other models listen to the same caller audio (VOICE_STT_SHADOW; off by default).
     shadow = Shadow(shadow_models(), desk.vocabulary or [desk.dealer.name])
     done = asyncio.Event()
@@ -199,11 +228,12 @@ async def entrypoint(ctx: JobContext) -> None:
     async def finish() -> None:
         await desk.settle()  # a follow-up task the spoken check promised is created before the call is stored
         metrics = desk.metrics()
+        metrics["usage"] = session_usage(session)  # what this call used, for the per-dealer cost report
         if shadow.models:
             metrics["stt_shadow"] = await shadow.stop()
         await finish_call(
             plan.tenant_id, plan.call_id, handled_by="staff" if desk.transferred_to else "ai",
-            outcome="transferred" if desk.transferred_to else "handled", transcript=desk.transcript,
+            outcome="transferred" if desk.transferred_to else "went_quiet" if desk.ended_by_silence else "handled", transcript=desk.transcript,
             metrics=metrics, transferred_to_user_id=desk.transferred_to.user_id if desk.transferred_to else None,
         )
         done.set()
@@ -224,7 +254,29 @@ async def entrypoint(ctx: JobContext) -> None:
     shadow.start(caller)
 
 
+def session_usage(session: AgentSession) -> list[dict]:
+    """LiveKit's per-model usage for the call (AgentSession.usage, livekit-agents 1.9): the language model's tokens,
+    the voice's characters and seconds, the transcription's seconds. Never fails the call record."""
+    out = []
+    try:
+        for u in session.usage.model_usage:
+            row = {"kind": type(u).__name__.replace("ModelUsage", "").lower(), "provider": getattr(u, "provider", ""),
+                   "model": getattr(u, "model", "")}
+            for k in ("input_tokens", "input_cached_tokens", "input_cache_creation_tokens", "output_tokens",
+                      "characters_count", "audio_duration"):
+                v = getattr(u, k, None)
+                if isinstance(v, (int, float)) and v:
+                    row[k] = round(v, 2) if isinstance(v, float) else v
+            out.append(row)
+    except Exception:
+        log.warning("couldn't read the call's usage", exc_info=True)
+    return out
+
+
 def main() -> None:
+    from ondra_api.services import usage
+
+    usage.install()  # the call summary and other shared-layer model calls made from here are charged too
     cli.run_app(server)
 
 

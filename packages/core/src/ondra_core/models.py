@@ -536,4 +536,17 @@ class AuditLog(Base, TenantScoped):
 
 # Every table that holds dealer data. The migration enables and forces RLS on each, and a test asserts
 # that no table with a tenant_id column is missing from this list.
+class AiUsage(Base, TenantScoped):
+    """One language-model call made for a dealership (text replies, the owner's assistant, call summaries, routing),
+    for the per-dealer cost report. Voice calls keep their usage on the call record (calls.metrics.usage)."""
+
+    __tablename__ = "ai_usage"
+    purpose: Mapped[str] = mapped_column(String(30))
+    model: Mapped[str] = mapped_column(String(80))
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+
 TENANT_TABLES = tuple(t.name for t in Base.metadata.sorted_tables if "tenant_id" in t.c)

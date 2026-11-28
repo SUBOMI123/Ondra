@@ -139,6 +139,9 @@ async def sweep() -> int:
 
 
 async def main() -> None:
+    from ondra_api.services import usage
+
+    usage.install()  # model calls made by jobs (replies, summaries, the owner's assistant) are charged too
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     log.info("worker started")
     last_sweep = 0.0
