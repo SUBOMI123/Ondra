@@ -66,6 +66,14 @@ Each step ends with its acceptance tests passing and a demo, then stops for revi
 - **Calls join after Step 5.** Phone calls are dealers' busiest channel, so the pilot is only fully representative from here.
 - **Automatic replies** are turned on channel by channel once the dealer trusts the drafts, which is the same path the website describes.
 
+## After the first pilots
+
+Ideas agreed with the founder, parked until a pilot is running. Not in BUILD_PLAN §12 yet.
+
+| Item | What | Notes |
+|---|---|---|
+| **Choice of voice** (founder, 2026-11-28) | One set of 5 voices for all of Ondra; each dealership picks one in Settings > Voice, with a play button reading a real dealership sentence. Applies from the next call. | Proposed mix: warm female (the current default), calm professional male, younger upbeat female, deeper older male, bilingual English/Spanish. Each voice must read prices, times, stock numbers, VINs and names correctly, and pass the latency check, before it's offered; final pick by blind test. About a day to build the setting and preview; the testing is the real work. No cloning a dealer's own voice: callers would think they're talking to the owner. |
+
 ## Rules that apply throughout
 
 From `CLAUDE.md`: tenant isolation proven by tests, a mock for every external service, `docker compose up` with no real accounts, unverified API details behind interfaces marked `TODO(verify)`, and decisions logged in `docs/DECISIONS.md`. The product rules (VIPs never get AI, opt-outs block every channel, consent before automated outreach, no price or date commitments without policy, dealers keep their numbers) get tests from the step that first touches them.
