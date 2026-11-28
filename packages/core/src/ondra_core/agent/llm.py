@@ -3,8 +3,13 @@ double that replays a fixed script (for plumbing tests only; it is never used to
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+# Where token usage goes, for the per-dealer cost report: (purpose, model, usage) -> None. The API sets it at startup
+# (services/usage.py); left None, nothing is recorded (tests, evals, scripts). A failing sink never fails a reply.
+usage_sink: Callable[[str, str, dict], Awaitable[None]] | None = None
 
 
 @dataclass
@@ -39,7 +44,7 @@ class AnthropicLLM:
 
     def __init__(self, *, api_key: str, model: str, effort: str = "low", base_url: str | None = None,
                  max_tokens: int = 8000, timeout_s: float = 30.0, http_client: Any = None,
-                 thinking: str = "adaptive") -> None:
+                 thinking: str = "adaptive", purpose: str = "reply") -> None:
         import anthropic
 
         # Pass base_url explicitly so a stray ANTHROPIC_BASE_URL in the environment can't redirect traffic.
@@ -51,6 +56,7 @@ class AnthropicLLM:
         self.effort = effort
         self.max_tokens = max_tokens
         self.thinking = thinking  # "adaptive", or "disabled" for one-word jobs like topic classification
+        self.purpose = purpose  # what the calls are for, in the usage report: reply, assistant, summary, routing
 
     async def create(self, *, system: list[dict], messages: list[dict], tools: list[dict]) -> LLMResponse:
         resp = await self._client.beta.messages.create(
@@ -70,7 +76,15 @@ class AnthropicLLM:
             "input_tokens": resp.usage.input_tokens,
             "output_tokens": resp.usage.output_tokens,
             "cache_read_input_tokens": getattr(resp.usage, "cache_read_input_tokens", 0) or 0,
+            "cache_creation_input_tokens": getattr(resp.usage, "cache_creation_input_tokens", 0) or 0,
         }
+        if usage_sink is not None:
+            try:
+                await usage_sink(self.purpose, resp.model or self.model, usage)
+            except Exception:
+                import logging
+
+                logging.getLogger("ondra.usage").warning("usage not recorded", exc_info=True)
         return LLMResponse(resp.stop_reason or "", text, calls, list(resp.content), resp.model, usage)
 
 

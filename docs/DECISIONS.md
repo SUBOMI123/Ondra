@@ -1145,3 +1145,21 @@ STATUS "Known gaps".
   60-second total limit; the agent's car lookup is an exact match and gives no price for a sold or held car; voice and
   bridge logs no longer carry names, numbers or sentences; containers run as a non-root user; `.env` is excluded
   from image builds.
+
+## 2026-11-28: Per-dealer usage and cost
+
+- **Why:** pricing (founder, 2026-11-28) should come from real cost per dealer, and voice minutes are the big unknown.
+- **What's counted, exactly, from our own records:** call minutes and the minutes Ondra was on the line; per call,
+  LiveKit's usage (voice model tokens, voice characters, transcription seconds), stored on the call record when it
+  ends; texts in and out per channel with SMS segments counted the way carriers bill (GSM-7 160/153, UCS-2 70/67);
+  every other language-model call (replies, the owner's assistant, call summaries, routing) as a row in `ai_usage`,
+  charged to the dealership whose work it was (`db.current_tenant`, set by `tenant_session`), with RLS like every
+  dealer table.
+- **Prices:** Claude's are built in, from Anthropic's price list as given in the Claude API reference (Sonnet 5.5
+  $2/$10 per million tokens, cache reads $0.10; Haiku 5.5 $0.10/$0.50, cache reads $0.01). Twilio, LiveKit,
+  transcription and voice rates are settings (`COST_*`) copied from each bill: unset, the report shows the quantity
+  and "rate not set" instead of guessing. Alternative considered: built-in estimates for those too; rejected because
+  they'd be invented numbers presented as costs.
+- **Where to see it:** `GET /settings/usage?month=YYYY-MM` (a dealership's admins) and, for every dealership at once,
+  `python -m ondra_api.services.usage --month YYYY-MM` (needs the owner database URL, so run it where migrations run).
+- TODO(verify): whether LiveKit's LLM `input_tokens` includes cached tokens (the report assumes so).

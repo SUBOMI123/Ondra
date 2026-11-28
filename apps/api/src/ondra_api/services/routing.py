@@ -169,7 +169,7 @@ def _default_classifier() -> LLM | None:
     if not s.anthropic_api_key:
         return None
     return AnthropicLLM(api_key=s.anthropic_api_key, model=s.model_fast, effort="low", base_url=s.anthropic_api_base,
-                        max_tokens=20, timeout_s=8.0, thinking="disabled")
+                        max_tokens=20, timeout_s=8.0, thinking="disabled", purpose="routing")
 
 
 classifier_factory: Callable[[], LLM | None] = _default_classifier

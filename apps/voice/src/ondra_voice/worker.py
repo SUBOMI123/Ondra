@@ -170,6 +170,9 @@ def record_conversation(session: AgentSession, desk: CallDesk) -> None:
 
 @server.rtc_session(agent_name=AGENT_NAME)
 async def entrypoint(ctx: JobContext) -> None:
+    from ondra_api.services import usage
+
+    usage.install()  # LiveKit may run each call in its own process: make sure model calls here are charged
     await ctx.connect()
     caller = await ctx.wait_for_participant(kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
     from_number, to_number, call_sid = sip_facts(caller)
@@ -199,6 +202,7 @@ async def entrypoint(ctx: JobContext) -> None:
     async def finish() -> None:
         await desk.settle()  # a follow-up task the spoken check promised is created before the call is stored
         metrics = desk.metrics()
+        metrics["usage"] = session_usage(session)  # what this call used, for the per-dealer cost report
         if shadow.models:
             metrics["stt_shadow"] = await shadow.stop()
         await finish_call(
@@ -224,7 +228,29 @@ async def entrypoint(ctx: JobContext) -> None:
     shadow.start(caller)
 
 
+def session_usage(session: AgentSession) -> list[dict]:
+    """LiveKit's per-model usage for the call (AgentSession.usage, livekit-agents 1.9): the language model's tokens,
+    the voice's characters and seconds, the transcription's seconds. Never fails the call record."""
+    out = []
+    try:
+        for u in session.usage.model_usage:
+            row = {"kind": type(u).__name__.replace("ModelUsage", "").lower(), "provider": getattr(u, "provider", ""),
+                   "model": getattr(u, "model", "")}
+            for k in ("input_tokens", "input_cached_tokens", "input_cache_creation_tokens", "output_tokens",
+                      "characters_count", "audio_duration"):
+                v = getattr(u, k, None)
+                if isinstance(v, (int, float)) and v:
+                    row[k] = round(v, 2) if isinstance(v, float) else v
+            out.append(row)
+    except Exception:
+        log.warning("couldn't read the call's usage", exc_info=True)
+    return out
+
+
 def main() -> None:
+    from ondra_api.services import usage
+
+    usage.install()  # the call summary and other shared-layer model calls made from here are charged too
     cli.run_app(server)
 
 

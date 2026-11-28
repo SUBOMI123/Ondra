@@ -162,6 +162,8 @@ Kept here by founder decision so work can move on. In rough order of what a pilo
 
 ## Known gaps (honest list)
 
+- **Usage and cost per dealer** is recorded from 2026-11-28 on (earlier calls and messages are counted, earlier model calls aren't). Set the `COST_*` rates from the Twilio, LiveKit and voice bills to get a full estimate; until then those lines read "rate not set". No screen yet: the API and a command-line report.
+
 - **Security audit 2026-11-28:** everything the audit found that code can fix is fixed (DECISIONS, both entries).
   Still open, each needing the founder:
   (1) staging still signs in with local passwords (`ALLOW_LOCAL_AUTH_ON_PUBLIC_SITE`), allowed only because it holds

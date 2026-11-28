@@ -71,6 +71,17 @@ class Settings(BaseSettings):
     postmark_inbound_user: str = ""
     postmark_inbound_password: str = ""
 
+    # --- Cost rates for the usage report (services/usage.py), in US dollars, copied from each vendor's bill or price
+    # page. Empty means "rate not set": the report shows the quantity and leaves it out of the estimate. Claude's
+    # prices are built in (checked against Anthropic's price list).
+    cost_phone_minute: float | None = None  # Twilio voice (inbound or outbound) per minute
+    cost_voice_agent_minute: float | None = None  # LiveKit agent session per minute
+    cost_transcription_minute: float | None = None  # speech-to-text per minute of caller audio
+    cost_voice_per_1k_chars: float | None = None  # text-to-speech per 1,000 characters
+    cost_sms_segment: float | None = None  # Twilio SMS per segment, including carrier fees
+    cost_whatsapp_message: float | None = None
+    cost_email: float | None = None
+
     def public_site_problems(self) -> list[str]:
         """Development defaults that are in the repo, so must never guard a public (https) site: with them, anyone
         could sign tokens as any user or post fake customer messages."""

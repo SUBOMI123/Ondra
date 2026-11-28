@@ -432,6 +432,8 @@ async def turn(tenant_id: uuid.UUID, payload: dict) -> str:
                     reply = "I couldn't make out that voice note. Could you send it again, or type it?"
             if not reply:
                 llm = llm_factory()
+                if llm is not None and hasattr(llm, "purpose"):
+                    llm.purpose = "assistant"  # the owner's assistant, apart from customer replies, in the usage report
                 if llm is None:
                     reply = "I can't work on that right now (the assistant isn't configured). It's saved; try again shortly."
                 else:
