@@ -30,6 +30,10 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--assets", required=True)
 ap.add_argument("--save", required=True)
 ap.add_argument("--screen", default=None, help="Image for the monitor screens (the Ondra inbox)")
+ap.add_argument("--story", choices=["people", "glass"], default="people",
+                help="people: Ondra answers at reception and routes to people at their desks (2026-11-28); glass: the earlier walk with a frosted-glass agent at every desk")
+ap.add_argument("--reception-screen", default=None, help="Image for the reception monitor (defaults to design/3d/screens/ondra-call.png)")
+ap.add_argument("--people", default=None, help="Folder of licensed posed people (TODO: loader once the models are bought); omitted, matte stand-ins are used")
 ap.add_argument("--human", default=None, help="MakeHuman base.obj (defaults to <assets>/human/base.obj)")
 ap.add_argument("--cars", default=None, help="Folder of production car .blend files (see cars.py); omit to use the CarConcept stand-in")
 ap.add_argument("--car-models", default="urus:black,bmw:silver,mustang:bronze,audi:silver", help="model:paint for each showroom slot, in order")
@@ -268,6 +272,34 @@ else:
     se.inputs["Color"].default_value = (0.75, 0.82, 1.0, 1)
 sl.new(se.outputs["Emission"], sn["Material Output"].inputs["Surface"])
 
+# The reception monitor shows Ondra on a call: its mark, its voice and the live transcript. Rendered into the scene,
+# so it lights the counter and reflects in it.
+RECEPTION_SCREEN = args.reception_screen or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "screens", "ondra-call.png")
+reception_screen_mat, rn, rl = new_mat("Reception screen")
+rn.remove(rn["Principled BSDF"])
+re_ = rn.new("ShaderNodeEmission")
+re_.inputs["Strength"].default_value = 1.1
+if os.path.exists(RECEPTION_SCREEN):
+    rt = rn.new("ShaderNodeTexImage")
+    rt.image = img(os.path.abspath(RECEPTION_SCREEN))
+    rl.new(rt.outputs["Color"], re_.inputs["Color"])
+else:
+    re_.inputs["Color"].default_value = (0.05, 0.07, 0.14, 1)
+rl.new(re_.outputs["Emission"], rn["Material Output"].inputs["Surface"])
+
+# Stand-in people: matte clay, plainly unfinished, until the licensed posed people are bought (see README).
+def person_material():
+    m, n, l = new_mat("Person stand-in")
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.42, 0.36, 0.31, 1)
+    b.inputs["Roughness"].default_value = 0.62
+    return m
+
+
+M["person"] = person_material()
+M["trail"] = emissive("Ondra trail", (0.16, 0.3, 1.0), 1.3)  # dim and saturated, so it reads periwinkle, not white
+M["phone_lit"] = emissive("Phone button", AI_BLUE, 30.0)
+
 
 # The agents: frosted glass with a soft AI-blue rim. Unmistakably not people.
 def agent_material():
@@ -415,14 +447,14 @@ def office_chair(name, loc, rot_z, seat_z=0.47):
     return root
 
 
-def monitor(name, loc, rot_z, parent=None):
+def monitor(name, loc, rot_z, parent=None, screen=None):
     root = empty(name, loc, (0, 0, rot_z))
     bezel = box(f"{name} bezel", (0.64, 0.025, 0.38), (0, 0, 0.36), M["plastic_black"], bevel=0.006)
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.0135, 0.36), rotation=(math.radians(90), 0, 0))
     scr = bpy.context.active_object
     scr.name = f"{name} screen"
     scr.scale = (0.61, 0.344, 1)
-    scr.data.materials.append(screen_mat)
+    scr.data.materials.append(screen or screen_mat)
     neck = box(f"{name} neck", (0.05, 0.04, 0.2), (0, 0.04, 0.12), M["metal_brushed"], bevel=0.008)
     foot = box(f"{name} foot", (0.24, 0.18, 0.012), (0, 0.04, 0.006), M["metal_brushed"], bevel=0.004)
     parent_to([bezel, scr, neck, foot], root)
@@ -467,33 +499,62 @@ def headset(name, root):
     parent_to(parts, root)
 
 
-# Desk stations. The agent sits on the aisle side and faces the wall; the screens face the agent,
-# so from the aisle you look over the agent's shoulder at the Ondra inbox.
-STATIONS = [
-    # (name, x, y, side, headset, monitors)
-    ("Reception", -3.7, -15.0, -1, True, 1),
-    ("WhatsApp", 3.7, -15.6, 1, False, 2),
-    ("Bookings", -3.7, -20.0, -1, False, 1),
-    ("Service", 3.7, -20.6, 1, True, 1),
-    ("Handoffs", -3.7, -25.0, -1, False, 2),
-    ("Follow-ups", 3.7, -25.6, 1, False, 1),
-]
-for name, x, y, side, has_headset, mons in STATIONS:
+# Desk stations. The figure sits on the aisle side and faces the wall; the screens face them, so from the aisle you
+# look over their shoulder at the Ondra inbox.
+if args.story == "glass":
+    STATIONS = [
+        # (name, x, y, side, headset, monitors, who): who is "agent", "person" or None (an empty desk, screens on)
+        ("Reception", -3.7, -15.0, -1, True, 1, "agent"),
+        ("WhatsApp", 3.7, -15.6, 1, False, 2, "agent"),
+        ("Bookings", -3.7, -20.0, -1, False, 1, "agent"),
+        ("Service", 3.7, -20.6, 1, True, 1, "agent"),
+        ("Handoffs", -3.7, -25.0, -1, False, 2, "agent"),
+        ("Follow-ups", 3.7, -25.6, 1, False, 1, "agent"),
+    ]
+else:
+    # Ondra answers at the reception counter by the door (no body: a voice on the screen) and routes work to people.
+    STATIONS = [
+        ("Sales", -3.7, -15.0, -1, False, 2, "person"),  # Daniel: the ready buyer lands here
+        ("Desk 2", 3.7, -15.6, 1, False, 1, None),
+        ("Desk 3", -3.7, -20.0, -1, False, 1, None),
+        ("Service", 3.7, -20.6, 1, False, 1, "person"),  # Maria
+        ("Desk 5", -3.7, -25.0, -1, False, 2, None),
+        ("Desk 6", 3.7, -25.6, 1, False, 1, None),
+    ]
+PERSON_TEMPLATE = None
+if args.story == "people":
+    PERSON_TEMPLATE, _hc, _hr = agent_mod.build_template(args.human or f"{A}/human/base.obj", M["person"], name="Person template")
+for name, x, y, side, has_headset, mons, who in STATIONS:
     face_wall = math.radians(-90) if side < 0 else math.radians(90)  # turns the figure's -Y towards the wall
     desk(f"{name} desk", (x, y, 0), face_wall + math.pi, monitors=mons)
     seat = Vector((x - side * 0.7, y, 0))
     office_chair(f"{name} chair", seat, face_wall, seat_z=SEAT_Z)
-    fig = agent_mod.place(TEMPLATE, f"{name} agent", seat, face_wall)
-    if has_headset:
-        headset(name, fig)
+    if who == "agent":
+        fig = agent_mod.place(TEMPLATE, f"{name} agent", seat, face_wall)
+        if has_headset:
+            headset(name, fig)
+    elif who == "person":
+        agent_mod.place(PERSON_TEMPLATE, f"{name} person", seat, face_wall)
     pendant(x - side * 0.6, y, light=True)
+
+if args.story == "people":
+    # The reception counter just inside the door. Nobody behind it: Ondra answers on the monitor facing the aisle.
+    # It faces the door, so the first shot looks past Ondra's screen into the dark showroom, not at the glass wall.
+    RX, RY = -2.2, -1.2
+    box("Reception counter", (2.4, 0.7, 1.06), (RX, RY - 0.1, 0.53), M["walnut_desk"], bevel=0.01)
+    box("Reception counter top", (2.5, 0.8, 0.04), (RX, RY - 0.1, 1.08), M["walnut_desk"], bevel=0.006)
+    box("Reception kick", (2.3, 0.62, 0.08), (RX, RY - 0.1, 0.04), M["metal_black"])
+    monitor("Reception monitor", (RX, RY + 0.12, 1.1), math.radians(180), screen=reception_screen_mat)
+    box("Reception phone", (0.2, 0.16, 0.05), (RX + 0.62, RY + 0.1, 1.125), M["plastic_black"], bevel=0.01)
+    box("Reception phone light", (0.022, 0.022, 0.01), (RX + 0.68, RY + 0.16, 1.152), M["phone_lit"])
+    pendant(RX, RY, z=3.0, light=True)
 
 # Customer chairs across each desk, empty: waiting for buyers.
 def furniture(mid, name, loc, rot_z, scale=1.0):
     return group(import_single(f"{A}/models/{mid}/{mid}.gltf"), name, loc, rot_z, scale)
 
 
-for name, x, y, side, _h, _m in STATIONS:
+for name, x, y, side, _h, _m, _who in STATIONS:
     for k, dy in enumerate((-0.42, 0.42)):
         furniture("modern_arm_chair_01", f"{name} visitor {k}", (x + side * 1.05, y + dy, 0), math.radians(90 if side < 0 else -90))
 
@@ -592,6 +653,8 @@ led = box("Owner phone LED", (0.026, 0.026, 0.012), (0.58, 0.155, 0.822), M["led
 dparts.append(led)
 parent_to(dparts, exec_desk)
 office_chair("Owner chair", (0, OY - 1.2, 0), 0.0, seat_z=0.5)
+if args.story == "people":
+    agent_mod.place(PERSON_TEMPLATE, "Owner person", Vector((0, OY - 1.2, 0)), 0.0)  # you, at your desk
 lamp = import_gltf(f"{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf")
 group(lamp, "Owner lamp", (-0.8, OY - 0.4, 0.77), rot_z=math.radians(160), scale=1.0)
 for o in lamp:
@@ -649,20 +712,81 @@ camera("CAM office", (-0.35, -29.2, 1.5), (0.05, -34.9, 0.95), 35, focus=5.4, fs
 scene.camera = bpy.data.objects["CAM establishing"]
 
 # ---------------------------------------------------------------- the walk (one continuous camera path)
-# Frame: (camera position, look-at point). Walks in from the entrance, turns to each pair of desks,
-# and ends at the owner's office door. Bezier keys give eased, motivated moves.
-WALK = [
-    (1, (0.0, 3.2, 1.62), (0.0, -24.0, 1.2)),
-    (32, (0.15, -5.5, 1.6), (0.0, -20.0, 1.2)),
-    (56, (0.55, -12.2, 1.58), (-3.5, -15.6, 1.05)),  # Reception, on the left
-    (74, (-0.35, -14.6, 1.58), (3.6, -16.4, 1.05)),  # WhatsApp, on the right
-    (92, (0.45, -17.4, 1.58), (-3.5, -20.6, 1.05)),  # Bookings
-    (108, (-0.35, -19.8, 1.58), (3.6, -21.4, 1.05)),  # Service
-    (124, (0.4, -22.6, 1.58), (-3.5, -25.6, 1.05)),  # Handoffs
-    (138, (-0.3, -24.6, 1.58), (3.6, -26.4, 1.05)),  # Follow-ups
-    (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # the owner's office
-    (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
-]
+# Frame: (camera position, look-at point). Bezier keys give eased, motivated moves.
+if args.story == "glass":
+    # Walks in from the entrance, turns to each pair of desks, ends at the owner's office door.
+    WALK = [
+        (1, (0.0, 3.2, 1.62), (0.0, -24.0, 1.2)),
+        (32, (0.15, -5.5, 1.6), (0.0, -20.0, 1.2)),
+        (56, (0.55, -12.2, 1.58), (-3.5, -15.6, 1.05)),  # Reception, on the left
+        (74, (-0.35, -14.6, 1.58), (3.6, -16.4, 1.05)),  # WhatsApp, on the right
+        (92, (0.45, -17.4, 1.58), (-3.5, -20.6, 1.05)),  # Bookings
+        (108, (-0.35, -19.8, 1.58), (3.6, -21.4, 1.05)),  # Service
+        (124, (0.4, -22.6, 1.58), (-3.5, -25.6, 1.05)),  # Handoffs
+        (138, (-0.3, -24.6, 1.58), (3.6, -26.4, 1.05)),  # Follow-ups
+        (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # the owner's office
+        (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
+    ]
+else:
+    # Opens close on Ondra answering at reception, pulls back into the room, then follows Ondra's trail: the ready
+    # buyer to Daniel in sales, the service question to Maria, and the VIP's call to your office.
+    WALK = [
+        (1, (RX + 0.05, RY + 1.3, 1.5), (RX, RY + 0.12, 1.45)),  # Ondra on the reception screen
+        (14, (RX + 0.35, RY + 1.75, 1.53), (RX - 0.1, RY, 1.4)),
+        (34, (0.6, 1.9, 1.62), (-2.0, -6.0, 1.15)),  # pull back: the counter, the floor, the trail starting
+        (54, (0.15, -5.5, 1.6), (-0.6, -16.0, 0.9)),
+        (76, (0.55, -12.4, 1.58), (-3.0, -15.1, 0.7)),  # Sales: Daniel
+        (92, (0.1, -16.4, 1.6), (0.6, -24.0, 1.15)),
+        (108, (-0.4, -18.3, 1.58), (3.0, -20.7, 0.7)),  # Service: Maria
+        (130, (0.0, -23.5, 1.6), (0.0, -34.5, 1.05)),
+        (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # your office
+        (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
+    ]
+
+    # Ondra's trail: thin periwinkle lines on the floor from reception to each person, drawn ahead of the camera, so
+    # you watch the work being routed. One line per destination; they share the aisle, so they read as one route
+    # that branches. A small ring lights up where each one arrives. The product's signature (Ondra-blue provenance),
+    # built into the room, not drawn on top.
+    SPINE = [(RX + 1.3, RY - 0.1), (-0.4, -2.4), (0.0, -4.4)]
+    ROUTES = [
+        # (name, points after the spine, frame it starts drawing, frame it arrives)
+        ("to Daniel", [(0.0, -12.0), (-1.6, -14.4), (-2.5, -15.0)], 20, 60),
+        ("to Maria", [(0.0, -12.0), (0.0, -17.6), (1.5, -20.1), (2.5, -20.6)], 52, 96),
+        ("to your office", [(0.0, -12.0), (0.0, -31.4), (0.9, -32.6), (0.5, -33.7)], 88, 140),
+    ]
+
+    def route_curve(name, pts, f0, f1):
+        cd = bpy.data.curves.new(f"Ondra trail {name}", "CURVE")
+        cd.dimensions = "3D"
+        cd.bevel_depth = 0.016  # a 3 cm light line: thinner disappears at the far desks
+        cd.bevel_resolution = 2
+        cd.bevel_factor_mapping_end = "SPLINE"
+        sp = cd.splines.new("NURBS")
+        sp.points.add(len(pts) - 1)
+        for k, (x, y) in enumerate(pts):
+            sp.points[k].co = (x, y, 0.012, 1)
+        sp.order_u = 3
+        sp.use_endpoint_u = True
+        sp.resolution_u = 24
+        ob = bpy.data.objects.new(f"Ondra trail {name}", cd)
+        cd.materials.append(M["trail"])
+        link(ob)
+        for f, v in [(1, 0.0), (f0, 0.0), (f1, 1.0)]:
+            cd.bevel_factor_end = v
+            cd.keyframe_insert("bevel_factor_end", frame=f)
+        # The arrival ring, on the floor where the line ends.
+        ex, ey = pts[-1]
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.26, minor_radius=0.006, location=(ex, ey, 0.008))
+        ring = bpy.context.active_object
+        ring.name = f"Ondra arrival {name}"
+        ring.data.materials.append(M["trail"])
+        for f, sc in [(1, 0.001), (f1 - 1, 0.001), (f1 + 6, 1.0)]:
+            ring.scale = (sc, sc, sc)
+            ring.keyframe_insert("scale", frame=f)
+
+    for name, pts, f0, f1 in ROUTES:
+        route_curve(name, SPINE + pts, f0, f1)
+
 walk_target = empty("Walk target", WALK[0][2])
 wcd = bpy.data.cameras.new("CAM walk")
 wcd.lens = 28
@@ -683,10 +807,16 @@ for f, loc, tgt in WALK:
 scene.frame_start = 1
 scene.frame_end = WALK[-1][0]
 
-# Label anchors: points above each agent's head (and the VIP phone) that the web player pins labels to.
+# Label anchors: points above each figure's head (and the VIP phone) that the web player pins labels to.
 ANCHORS = {}
-for name, x, y, side, _h, _m in STATIONS:
-    ANCHORS[name] = (x - side * 0.7, y, 1.62)
+if args.story == "glass":
+    for name, x, y, side, _h, _m, _who in STATIONS:
+        ANCHORS[name] = (x - side * 0.7, y, 1.62)
+else:
+    ANCHORS["Ondra"] = (RX, RY + 0.12, 1.86)  # above the reception screen
+    for name, x, y, side, _h, _m, who in STATIONS:
+        if who == "person":
+            ANCHORS[name] = (x - side * 0.7, y, 1.62)
 ANCHORS["Your office"] = (0.58, OY - 0.4 + 0.155, 1.05)
 scene["ondra_anchors"] = {k: list(v) for k, v in ANCHORS.items()}
 

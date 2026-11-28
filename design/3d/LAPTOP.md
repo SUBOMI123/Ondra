@@ -20,6 +20,9 @@ The cloud session that built this scene renders on a CPU (about 3 minutes per fu
 > 2. For the models I confirm: add an option to `design/3d/floor/build_scene.py` that loads them in place of the stand-in CarConcept, removes badges and plates, grounds them on the tyres, and recolours the paint (black, silver, bronze).
 > 3. Fetch assets with `python design/3d/fetch_assets.py`, build the scene with Blender's own Python (`blender -b -P design/3d/floor/build_scene.py -- --assets design/3d/assets --save design/3d/floor/floor.blend --screen design/3d/screens/inbox.png`), and set Cycles to use the GPU.
 > 4. Render the three look-dev stills first (`render.py`, cameras "CAM establishing", "CAM desk", "CAM office") so I can check the cars.
+> 4b. The walk is now `--story people` (see README "Two stories"). If the licensed people are in `~/Desktop/people`,
+>     add the `--people` loader in `build_scene.py` (seated poses at the Sales and Service chairs, the owner at his desk,
+>     matching the stand-ins' positions), and render frames 1, 34, 76, 108 and 164 as stills for me to check first.
 > 5. Once I approve, render the walk with `render_walk.py` at 1600 wide, 128 samples, all 180 frames, plus the portrait version for phones (`--portrait --width 1280`). Keep `anchors.json` from both.
 
 ## 3. What to expect

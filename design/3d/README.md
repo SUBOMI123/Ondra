@@ -14,6 +14,17 @@ python design/3d/floor/render.py --blend design/3d/floor/floor.blend --camera "C
 
 `--screen` is a 16:9 screenshot of the Ondra inbox, shown on every monitor.
 
+## Two stories
+
+`--story people` (the default, 2026-11-28): Ondra answers at a reception counter by the door (no body: its call screen,
+`screens/ondra-call.png`, rendered into the monitor) and routes the work to people. Thin Ondra-blue lines on the floor
+draw themselves ahead of the camera from reception to Daniel (sales), to Maria (service) and into your office, and a
+ring lights up where each arrives. Other desks are empty with their screens on. The people are matte stand-ins until
+licensed, photoscanned posed people are bought (Renderpeople or AXYZ: a salesman on his phone, a service advisor at her
+screen, the owner reaching for the desk phone); `--people` is where they'll load from (TODO: loader once bought).
+
+`--story glass`: the earlier walk, a frosted-glass agent at every desk.
+
 ## What's in the scene
 
 - **The agents** are frosted-glass human forms with a faint AI-blue rim (`floor/agent.py`). The body is the MakeHuman base mesh, rigged on its own joint helpers and posed seated at the keyboard. Gender-neutral and faceless on purpose: they are not people, and not robots.
