@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face { font-family: Inter; src: url("file:///home/user/Ondra/apps/site/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+html,body { margin:0; background:#0b0907; }
+.frame { position:relative; width:1536px; height:864px; overflow:hidden; font-family:Inter; font-feature-settings:"cv01","ss03"; color:#f6efe3; display:none; }
+.frame.on { display:block; }
+.frame > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+/* Legibility for the caption, not decoration. */
+.scrim { position:absolute; inset:0; background:linear-gradient(180deg, rgba(11,9,7,0) 45%, rgba(11,9,7,.85) 100%); }
+.cap { position:absolute; left:72px; bottom:64px; max-width:640px; }
+.step { font-size:18px; color:rgba(246,239,227,.6); margin-bottom:10px; }
+.cap h2 { margin:0; font-weight:400; font-size:60px; letter-spacing:-0.04em; line-height:1.02; }
+.cap p { margin:14px 0 0; font-size:22px; line-height:1.4; color:rgba(246,239,227,.78); }
+.card { position:absolute; width:400px; background:rgba(16,13,10,.86); border:1px solid rgba(246,239,227,.14); border-radius:14px; padding:16px 18px; box-shadow:0 12px 40px rgba(0,0,0,.45); }
+.role { display:flex; align-items:center; gap:8px; font-size:14px; color:rgba(246,239,227,.66); }
+.dot { width:8px; height:8px; border-radius:50%; background:#8aa6ff; }
+.dot.ink { background:#f6efe3; }
+.card b { display:block; margin-top:6px; font-size:20px; font-weight:500; }
+.card .doing { display:block; margin-top:4px; font-size:16px; line-height:1.45; color:rgba(246,239,227,.82); }
+.who { font-size:13px; color:rgba(246,239,227,.55); margin-top:10px; }
+.line { font-size:17px; line-height:1.45; margin-top:3px; }
+.ondra { color:#b3c5ff; }
+.vip { display:inline-block; font-size:12px; font-weight:600; letter-spacing:.02em; border:1px solid rgba(246,239,227,.7); border-radius:999px; padding:1px 8px; margin-left:6px; vertical-align:2px; }
+.stem { position:absolute; width:1px; background:rgba(246,239,227,.5); }
+</style><style>
+.screen { position:absolute; left:286px; top:393px; width:72px; height:88px; background:#0d0f1a; border-radius:2px; transform:perspective(400px) rotateY(-8deg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; box-shadow:0 0 22px rgba(138,166,255,.35); }
+.wave { display:flex; align-items:center; gap:3px; height:36px; }
+.wave i { display:block; width:3px; border-radius:2px; background:#8aa6ff; }
+.screen .wave { gap:1.5px; height:16px; } .screen .wave i { width:1.5px; }
+.voice { position:absolute; left:470px; top:150px; width:500px; background:rgba(16,13,10,.88); border:1px solid rgba(138,166,255,.35); border-radius:16px; padding:20px 22px; }
+.voice .top { display:flex; align-items:center; gap:12px; }
+.voice .name { font-size:20px; font-weight:500; } .voice .sub { font-size:14px; color:rgba(246,239,227,.6); }
+.voice .wave { margin:16px 0 12px; }
+.voice .said { font-size:21px; line-height:1.45; color:#b3c5ff; }
+.voice .said .cursor { display:inline-block; width:2px; height:20px; background:#b3c5ff; vertical-align:-3px; margin-left:2px; }
+.voice .meta { margin-top:12px; font-size:14px; color:rgba(246,239,227,.55); }
+svg.trail { position:absolute; inset:0; width:1536px; height:864px; pointer-events:none; }
+.ping { position:absolute; width:14px; height:14px; border-radius:50%; background:#8aa6ff; box-shadow:0 0 0 6px rgba(138,166,255,.25), 0 0 0 14px rgba(138,166,255,.1); }
+</style></head><body><div class="frame" id="f1"><img src="beat1.png"><div class="scrim"></div>
+  <div class="screen"><svg viewBox="86 -1500 1120 1520" width="30" style="display:block"><path d="M390.4 -87.0A457.0 528.1 0 1 1 901.6 -87.0" fill="none" stroke="#f6efe3" stroke-width="186" stroke-linecap="round"/><path d="M646.0 -524.9L859.3 -771.3" stroke="#8aa6ff" stroke-width="138" stroke-linecap="round"/><circle cx="646.0" cy="-524.9" r="84" fill="#8aa6ff"/></svg><div class="wave"><i style="height:4px"></i><i style="height:8px"></i><i style="height:12px"></i><i style="height:7px"></i><i style="height:14px"></i><i style="height:10px"></i><i style="height:5px"></i><i style="height:11px"></i><i style="height:15px"></i><i style="height:8px"></i><i style="height:4px"></i></div></div>
+  <svg class="trail"><path d="M360 430 C 400 330, 430 260, 470 240" fill="none" stroke="#8aa6ff" stroke-width="2" stroke-opacity=".8"/></svg>
+  <div class="voice">
+    <div class="top"><svg viewBox="86 -1500 1120 1520" width="40" style="display:block"><path d="M390.4 -87.0A457.0 528.1 0 1 1 901.6 -87.0" fill="none" stroke="#f6efe3" stroke-width="186" stroke-linecap="round"/><path d="M646.0 -524.9L859.3 -771.3" stroke="#8aa6ff" stroke-width="138" stroke-linecap="round"/><circle cx="646.0" cy="-524.9" r="84" fill="#8aa6ff"/></svg><div><div class="name">Ondra</div><div class="sub">On a call, 9:47 pm</div></div></div>
+    <div class="wave"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:24px"></i><i style="height:14px"></i><i style="height:30px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:26px"></i><i style="height:34px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:22px"></i><i style="height:28px"></i><i style="height:14px"></i><i style="height:8px"></i><i style="height:18px"></i><i style="height:26px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:8px"></i></div>
+    <div class="said">Thanks for calling Prestige Motors. How can I help?<span class="cursor"></span></div>
+    <div class="meta">(469) 555-0142, asking about the white RAV4</div>
+  </div>
+  <div class="cap"><div class="step">1 of 5</div><h2>Ondra answers.</h2><p>Every call and message, on your number, day or night.</p></div></div><div class="frame" id="f3"><img src="beat3.png"><div class="scrim"></div>
+  <svg class="trail"><path d="M1560 880 C 1380 800, 1180 690, 1120 560 S 1092 400, 1092 345" fill="none" stroke="#8aa6ff" stroke-width="3" stroke-linecap="round" stroke-opacity=".9"/>
+    </svg>
+  <div class="ping" style="left:1085px; top:326px"></div>
+  <div class="card" style="left:640px; top:96px; border-color:rgba(138,166,255,.35)">
+    <div class="role"><i class="dot"></i>Passed on by Ondra, just now</div>
+    <b>Daniel, Sales</b>
+    <span class="doing">Ready buyer: pre-approved, wants the white RAV4, test drive Saturday at 10 am. Asked about trade-in value.</span>
+  </div>
+  
+  <div class="cap"><div class="step">3 of 5</div><h2>Ready buyers go to your people.</h2><p>With the whole story, so nobody asks the customer twice.</p></div></div></body></html>
