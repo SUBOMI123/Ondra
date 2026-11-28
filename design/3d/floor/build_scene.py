@@ -18,7 +18,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agent as agent_mod  # noqa: E402
@@ -33,7 +33,7 @@ ap.add_argument("--screen", default=None, help="Image for the monitor screens (t
 ap.add_argument("--story", choices=["people", "glass"], default="people",
                 help="people: Ondra answers at reception and routes to people at their desks (2026-11-28); glass: the earlier walk with a frosted-glass agent at every desk")
 ap.add_argument("--reception-screen", default=None, help="Image for the reception monitor (defaults to design/3d/screens/ondra-call.png)")
-ap.add_argument("--people", default=None, help="Folder of licensed posed people (TODO: loader once the models are bought); omitted, matte stand-ins are used")
+ap.add_argument("--people", default=None, help="Folder of licensed posed people (.blend, .fbx, .glb/.gltf or .obj), matched to Sales, Service and Owner by file name (see load_scans); omitted, the dressed stand-ins are used")
 ap.add_argument("--human", default=None, help="MakeHuman base.obj (defaults to <assets>/human/base.obj)")
 ap.add_argument("--cars", default=None, help="Folder of production car .blend files (see cars.py); omit to use the CarConcept stand-in")
 ap.add_argument("--car-models", default="urus:black,bmw:silver,mustang:bronze,audi:silver", help="model:paint for each showroom slot, in order")
@@ -604,6 +604,8 @@ def dressed_person(key):
 
 
 def place_person(key, name, loc, rot_z):
+    if key in SCANS:
+        return place_scan(key, name, loc, rot_z)
     body, hair = PEOPLE[key]
     fig = agent_mod.place(body, f"{name} person", loc, rot_z)
     h = bpy.data.objects.new(f"{name} hair", hair.data)
@@ -612,9 +614,107 @@ def place_person(key, name, loc, rot_z):
     return fig
 
 
-PEOPLE = {}
+# --- licensed photoscanned people (founder, 2026-11-28: "we need the models to look like real humans") ---------
+# Each file in --people is matched to a seat by its name: daniel or sales, maria or service, owner or boss. Files that
+# match nothing fill the remaining seats in alphabetical order. A people.json in the folder fine-tunes any of them:
+#   {"Sales": {"file": "rp_dennis_posed_012.fbx", "rot": 180, "dx": 0, "dy": 0.05, "dz": -0.02, "scale": 1.0}}
+# rot turns the person in degrees (scans face -Y by default, the stand-ins' front); dx/dy/dz move them in metres in
+# their own frame (dy forward is towards the desk); scale only if the scan imports at the wrong size.
+SCAN_KEYS = {"Sales": ("daniel", "sales"), "Service": ("maria", "service"), "Owner": ("owner", "boss")}
+SCAN_EXT = (".blend", ".fbx", ".glb", ".gltf", ".obj")
+
+
+def import_scan(path):
+    """Import one scan file and return its new top-level objects (meshes, armatures, empties)."""
+    before = set(bpy.data.objects)
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".blend":
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            dst.objects = list(src.objects)
+        for o in dst.objects:
+            if o is not None and o.type in {"MESH", "ARMATURE", "EMPTY", "CURVE"}:
+                bpy.context.scene.collection.objects.link(o)
+    elif ext == ".fbx":
+        bpy.ops.import_scene.fbx(filepath=path)
+    elif ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.wm.obj_import(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:  # scans sometimes ship with their own camera and lights: the scene has its own
+        if o.type in {"CAMERA", "LIGHT"}:
+            bpy.data.objects.remove(o, do_unlink=True)
+    return [o for o in bpy.data.objects if o not in before and o.parent is None]
+
+
+def load_scans(folder):
+    """Each seat's scan as a root empty, standing at the origin, feet on the floor, facing -Y. Hidden until placed."""
+    files = sorted(f for f in os.listdir(folder) if f.lower().endswith(SCAN_EXT) and not f.startswith("."))
+    tune = {}
+    if os.path.exists(os.path.join(folder, "people.json")):
+        import json
+        tune = json.load(open(os.path.join(folder, "people.json")))
+    chosen = {k: tune[k]["file"] for k in SCAN_KEYS if k in tune and "file" in tune[k]}
+    for k, words in SCAN_KEYS.items():
+        if k not in chosen:
+            hit = [f for f in files if any(w in f.lower() for w in words) and f not in chosen.values()]
+            if hit:
+                chosen[k] = hit[0]
+    rest = [f for f in files if f not in chosen.values()]
+    for k in SCAN_KEYS:
+        if k not in chosen and rest:
+            chosen[k] = rest.pop(0)
+    scans = {}
+    for k, f in chosen.items():
+        tops = import_scan(os.path.join(folder, f))
+        root = empty(f"{k} scan")
+        for o in tops:
+            o.parent = root
+        bpy.context.view_layer.update()
+        pts = [o.matrix_world @ Vector(c) for o in root.children_recursive if o.type == "MESH" for c in o.bound_box]
+        if not pts:
+            print(f"[people] {f}: no meshes, skipped")
+            continue
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        t = tune.get(k, {})
+        sc = float(t.get("scale", 1.0))
+        height = (hi.z - lo.z) * sc
+        if not 0.9 < height < 2.1:  # a seated person is about 1.2 to 1.4 m tall; anything else imported in the wrong units
+            print(f"[people] {f}: {height:.2f} m tall as imported, rescaled to a seated 1.3 m (set scale in people.json to override)")
+            sc *= 1.3 / max(hi.z - lo.z, 1e-6)
+        for o in tops:  # centre the footprint on the origin and stand them on the floor, then scale and turn
+            o.location -= Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+        root.scale = (sc, sc, sc)
+        root["tune"] = [math.radians(float(t.get("rot", 0))), float(t.get("dx", 0)), float(t.get("dy", 0)), float(t.get("dz", 0))]
+        for o in [root, *root.children_recursive]:
+            o.hide_render = o.hide_viewport = True
+        print(f"[people] {k}: {f}, {height:.2f} m, scale {sc:.3f}")
+        scans[k] = root
+    return scans
+
+
+def place_scan(key, name, loc, rot_z):
+    """Move the seat's scan into place (each scan is used once, so it is moved rather than copied)."""
+    root = SCANS[key]
+    rot, dx, dy, dz = root["tune"]
+    turn = rot_z + rot
+    # dy forward: the figures' front is -Y, so forward is -Y turned by the seat's rotation
+    off = Vector((dx, -dy, 0))
+    off.rotate(Euler((0, 0, rot_z)))
+    root.location = Vector(loc) + off + Vector((0, 0, dz))
+    root.rotation_euler = (0, 0, turn)
+    root.name = f"{name} person"
+    for o in [root, *root.children_recursive]:
+        o.hide_render = o.hide_viewport = False
+    return root
+
+
+PEOPLE, SCANS = {}, {}
 if args.story == "people":
-    PEOPLE = {k: dressed_person(k) for k in OUTFITS}
+    if args.people:
+        SCANS = load_scans(os.path.expanduser(args.people))
+    PEOPLE = {k: dressed_person(k) for k in OUTFITS if k not in SCANS}  # a stand-in only where no scan was found
 for name, x, y, side, has_headset, mons, who in STATIONS:
     face_wall = math.radians(-90) if side < 0 else math.radians(90)  # turns the figure's -Y towards the wall
     desk(f"{name} desk", (x, y, 0), face_wall + math.pi, monitors=mons)
