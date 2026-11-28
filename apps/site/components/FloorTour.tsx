@@ -10,11 +10,11 @@ import { useEffect, useRef, useState } from "react";
  * landscape, public/walk-portrait for phones) drawn on a canvas. Each desk's label is pinned to
  * its screen position in every frame, from the anchors.json written by design/3d/floor/render_walk.py.
  *
- * Static mode (reduced motion, or before JS runs): five photographs as a plain sequence of
- * figures with the labels listed under each one. Nothing is hidden.
+ * Static mode (reduced motion, or before JS runs): stills from the same walk (public/floor, frames
+ * 1, 54, 92, 124 and 158) as a plain sequence of figures with the labels listed under each one.
+ * Nothing is hidden. There is one walk: the stills are it, held still.
  *
- * The walk is rendered in Blender (design/3d/README.md); the static photographs are generated
- * (docs/DECISIONS.md). No badges, plates or people.
+ * The walk is rendered in Blender (design/3d/README.md). No badges, plates or people.
  */
 
 type Label = { u: number; v: number; role: string; name: string; doing: string; vip?: boolean };
@@ -37,14 +37,14 @@ const IMG_H = 864;
 const SCENES: Scene[] = [
   {
     src: "/floor/entrance",
-    alt: "Walking into a dealership showroom at night: cars on both sides of the aisle, robots at desks further down, a glass office at the end",
+    alt: "Walking into a dealership showroom at night: cars on both sides of the aisle, AI agents at desks further down, a glass office at the end",
     focus: [0.5, 0.47],
     pan: [0.5, 0.5],
     labels: [],
   },
   {
     src: "/floor/desks-1",
-    alt: "A robot in a headset taking a phone call at a walnut desk, and a second robot replying to messages on two monitors, with a black SUV and a silver coupe behind them",
+    alt: "Reception: frosted-glass AI agents at walnut desks answering calls and messages, beside the cars on the showroom floor",
     title: "Reception",
     line: "Calls answered on the first ring and messages within seconds, day or night.",
     focus: [0.5, 0.4],
@@ -56,7 +56,7 @@ const SCENES: Scene[] = [
   },
   {
     src: "/floor/desks-2",
-    alt: "A robot booking test drives on a calendar, car keys on a tray beside it, and a second robot scheduling service with the workshop visible through glass",
+    alt: "Bookings and service: AI agents at walnut desks along the slatted wall, booking test drives and service on their screens",
     title: "Bookings and service",
     line: "Test drives and service appointments go straight into your calendar.",
     focus: [0.45, 0.45],
@@ -68,7 +68,7 @@ const SCENES: Scene[] = [
   },
   {
     src: "/floor/desks-3",
-    alt: "A standing robot holding a tablet, passing work on, and a seated robot drafting follow-up messages, with a bronze sedan on display behind",
+    alt: "Your team: an AI agent at a desk with two monitors, passing ready buyers to the sales team and drafting follow-ups",
     title: "Your team",
     line: "When a buyer is ready, the right salesperson gets them with the whole story. Follow-ups wait for your OK.",
     focus: [0.5, 0.4],
@@ -80,7 +80,7 @@ const SCENES: Scene[] = [
   },
   {
     src: "/floor/office",
-    alt: "An empty glass office at night: a walnut desk, a leather chair, a brass lamp and a desk phone with a red light",
+    alt: "An empty glass office at the end of the floor: a walnut desk and a monitor, where your VIPs' calls ring",
     title: "Your office",
     line: "Your best clients get you, not the AI. Their calls ring straight to your phone.",
     vip: true,
@@ -173,7 +173,8 @@ const N_FRAMES = 180;
 // Frame windows come from the camera path: a label shows while its desk is ahead of the camera, within about 8 m and on screen, and only during its own caption so the two never disagree.
 const WALK_LABELS: WalkLabel[] = [
   { key: "Reception", win: [36, 72], label: SCENES[1].labels[0] },
-  { key: "Messages", win: [38, 72], label: SCENES[1].labels[1] },
+  // The render names this desk "WhatsApp". It is in view up close at frames 67-78, so its label shows then.
+  { key: "WhatsApp", win: [62, 80], label: SCENES[1].labels[1] },
   { key: "Bookings", win: [72, 100], label: SCENES[2].labels[0] },
   { key: "Service", win: [72, 106], label: SCENES[2].labels[1] },
   { key: "Handoffs", win: [106, 130], label: SCENES[3].labels[0] },

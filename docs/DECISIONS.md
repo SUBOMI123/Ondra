@@ -1176,3 +1176,16 @@ STATUS "Known gaps".
   handoff, no booking), a callback task goes to sales. The call's outcome is `went_quiet`.
 - 10 seconds rather than LiveKit's default 15: on a phone, 15 seconds of silence already feels like the line dropped.
   Tune after real calls.
+
+## 2026-11-28: One walk: the robot photos are gone
+
+- The floor tour's still version (shown before the page's script runs, to people with reduced motion on, and to
+  link-preview bots and search engines) used five Figma-generated photos with humanoid robots. They read as
+  AI-generated, and one became the link preview when the founder shared the site. The founder likes the 3D walk, so
+  the stills are now frames of that same walk (frames 1, 54, 92, 124, 158): one walk, held still where motion isn't
+  wanted. Supersedes the 2026-11-25 robot-photo decision.
+- Found while doing it: the walk's "Texts and email" label never appeared. It looked up the desk as "Messages" while
+  the render names it "WhatsApp", and its window (frames 38 to 72) mostly missed when the desk is in view (frames
+  67 to 78 up close). Fixed: key "WhatsApp", window 62 to 80.
+- The link preview is a designed card (`public/og.jpg`, source in `design/brand/og/`), not whatever image a crawler
+  picks.
