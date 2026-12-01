@@ -74,8 +74,8 @@ class WhatsAppCloudAdapter:
         header = request.headers.get("x-hub-signature-256", "")
         if not header.startswith("sha256="):
             raise SignatureError("missing X-Hub-Signature-256")
-        # TODO(verify): the docs say "SHA256 signature using the payload and your app's App Secret" without naming
-        # HMAC or hex; HMAC-SHA256 over the raw body, hex-encoded, is the documented sample apps' behaviour.
+        # Confirmed 2026-12-01 (webhooks/create-webhook-endpoint): "an HMAC-SHA256 hash, calculated using the post
+        # body payload and your app secret", compared with everything after "sha256=".
         expected = hmac.new(self.app_secret.encode(), request.body, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected.encode(), header[7:].encode()):
             raise SignatureError("bad X-Hub-Signature-256")
