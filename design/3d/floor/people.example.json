@@ -1,0 +1,5 @@
+{
+  "Sales": {"file": "rp_eric_rigged_001_MAX/rp_eric_rigged_001_zup_a.fbx", "darken_back": 0.1},
+  "Service": {"file": "rp_carla_rigged_001_MAX/rp_carla_rigged_001_zup_a.fbx"},
+  "Owner": {"file": "rp_eric_rigged_001_MAX/rp_eric_rigged_001_zup_a.fbx", "darken_back": 0.1, "pose": "phone", "rot": 0, "dx": 0, "dy": 0, "dz": 0, "scale": 1.0}
+}

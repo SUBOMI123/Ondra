@@ -2,7 +2,8 @@
 import bpy
 
 
-def use_gpu(scene):
+def use_gpu(scene, with_cpu=True):
+    """with_cpu: on Metal, also render on the CPU cores (faster, but takes the whole machine)."""
     prefs = bpy.context.preferences.addons["cycles"].preferences
     for kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
         try:
@@ -13,7 +14,7 @@ def use_gpu(scene):
         gpus = [d for d in prefs.devices if d.type != "CPU"]
         if gpus:
             for d in prefs.devices:
-                d.use = d.type != "CPU" or kind == "METAL"  # Metal also runs the CPU alongside; harmless
+                d.use = d.type != "CPU" or (kind == "METAL" and with_cpu)  # Metal can run the CPU alongside
             scene.cycles.device = "GPU"
             print("Cycles device:", kind, [d.name for d in gpus])
             return kind

@@ -23,6 +23,7 @@ from mathutils import Euler, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agent as agent_mod  # noqa: E402
 import cars as cars_mod  # noqa: E402
+import sit as sit_mod  # noqa: E402
 
 # ---------------------------------------------------------------- args
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
@@ -620,7 +621,13 @@ def place_person(key, name, loc, rot_z):
 #   {"Sales": {"file": "rp_dennis_posed_012.fbx", "rot": 180, "dx": 0, "dy": 0.05, "dz": -0.02, "scale": 1.0}}
 # rot turns the person in degrees (scans face -Y by default, the stand-ins' front); dx/dy/dz move them in metres in
 # their own frame (dy forward is towards the desk); scale only if the scan imports at the wrong size.
+# "file" may be a path inside the folder (Renderpeople ships each person in its own folder with a tex/ beside it).
+# A rigged, standing scan (Renderpeople "rigged", A-pose) is posed sitting at the keyboard by sit.py and baked.
+# "darken_back": 0.1 darkens a light waistcoat back to that fraction of its brightness (sit.darken_back).
 SCAN_KEYS = {"Sales": ("daniel", "sales"), "Service": ("maria", "service"), "Owner": ("owner", "boss")}
+# How a rigged scan is seated at each seat (sit.POSES; "pose" in people.json overrides), and the seat's cushion height.
+SCAN_POSE = {"Sales": "type", "Service": "type", "Owner": "phone"}
+OWNER_SEAT_Z = 0.5
 SCAN_EXT = (".blend", ".fbx", ".glb", ".gltf", ".obj")
 
 
@@ -667,6 +674,26 @@ def load_scans(folder):
     scans = {}
     for k, f in chosen.items():
         tops = import_scan(os.path.join(folder, f))
+        t = tune.get(k, {})
+        if t.get("darken_back"):
+            print(f"[people] {k}: darkened the back panel ({sit_mod.darken_back(tops, float(t['darken_back']))} vertices)")
+        seat_z = OWNER_SEAT_Z if k == "Owner" else SEAT_Z
+        pose = t.get("pose", SCAN_POSE[k])
+        seated = sit_mod.sit(tops, seat_z, os.path.join(folder, f), pose)  # a rigged, standing scan: pose it on the chair
+        if seated:
+            tops, rep = seated
+            root = empty(f"{k} scan")
+            for o in tops:
+                o.parent = root
+            sc = float(t.get("scale", 1.0))
+            root.scale = (sc, sc, sc)
+            root["tune"] = [math.radians(float(t.get("rot", 0))), float(t.get("dx", 0)), float(t.get("dy", 0)), float(t.get("dz", 0))]
+            for o in [root, *root.children_recursive]:
+                o.hide_render = o.hide_viewport = True
+            print(f"[people] {k}: {f}, rigged: posed seated ({pose}). {rep['standing']:.2f} m standing, {rep['height']:.2f} m seated, "
+                  f"seat contact {rep['seat']:.3f} m (cushion top {seat_z:.3f}), soles {rep['floor']:.3f} m, scale {sc:.3f}")
+            scans[k] = root
+            continue
         root = empty(f"{k} scan")
         for o in tops:
             o.parent = root
@@ -677,7 +704,6 @@ def load_scans(folder):
             continue
         lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
         hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-        t = tune.get(k, {})
         sc = float(t.get("scale", 1.0))
         height = (hi.z - lo.z) * sc
         if not 0.9 < height < 2.1:  # a seated person is about 1.2 to 1.4 m tall; anything else imported in the wrong units
@@ -833,19 +859,25 @@ for (sx, sy, lx, ly) in [(ow, 0.03, 0, OY + od / 2), (0.03, od, -ow / 2, OY), (0
     g.visible_shadow = False
 box("Office header", (ow + 0.1, od + 0.1, 0.08), (0, OY, 3.04), M["metal_black"])
 box("Office door frame", (0.06, 0.06, 3.0), (0.9, OY + od / 2, 1.5), M["metal_black"])
+# The owner sits on the far side of the desk, facing it and the door (2026-11-28: the chair used to face the back
+# wall). The desk is solid towards the door and open on the owner's side for their knees; the phone sits near the
+# owner's edge, on their right, where a seated hand reaches it.
+PHONE = (0.45, -0.28)  # desk-local x, y
+OWNER_SEAT = Vector((0, OY - 0.4 - 0.85, 0))
 exec_desk = empty("Owner desk", (0, OY - 0.4, 0))
 dparts = [
     box("Owner desk top", (2.1, 0.95, 0.06), (0, 0, 0.74), M["walnut_desk"], bevel=0.006),
-    box("Owner desk body", (2.0, 0.85, 0.7), (0, -0.02, 0.36), M["walnut_desk"], bevel=0.006),
+    # Solid towards the door, open underneath on the owner's side for their knees.
+    box("Owner desk body", (2.0, 0.42, 0.7), (0, 0.19, 0.36), M["walnut_desk"], bevel=0.006),
     box("Owner laptop", (0.34, 0.24, 0.012), (-0.15, 0.05, 0.776), M["metal_brushed"], bevel=0.004),
-    box("Owner phone", (0.2, 0.16, 0.05), (0.62, 0.08, 0.795), M["plastic_black"], bevel=0.01),
+    box("Owner phone", (0.2, 0.16, 0.05), (PHONE[0], PHONE[1], 0.795), M["plastic_black"], bevel=0.01),
 ]
-led = box("Owner phone LED", (0.026, 0.026, 0.012), (0.58, 0.155, 0.822), M["led_red"])
+led = box("Owner phone LED", (0.026, 0.026, 0.012), (PHONE[0] - 0.04, PHONE[1] + 0.075, 0.822), M["led_red"])
 dparts.append(led)
 parent_to(dparts, exec_desk)
-office_chair("Owner chair", (0, OY - 1.2, 0), 0.0, seat_z=0.5)
+office_chair("Owner chair", OWNER_SEAT, math.pi, seat_z=OWNER_SEAT_Z)
 if args.story == "people":
-    place_person("Owner", "Owner", Vector((0, OY - 1.2, 0)), 0.0)  # you, at your desk
+    place_person("Owner", "Owner", OWNER_SEAT, math.pi)  # you, at your desk, reaching for the phone
 lamp = import_gltf(f"{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf")
 group(lamp, "Owner lamp", (-0.8, OY - 0.4, 0.77), rot_z=math.radians(160), scale=1.0)
 for o in lamp:
@@ -1008,7 +1040,7 @@ else:
     for name, x, y, side, _h, _m, who in STATIONS:
         if who == "person":
             ANCHORS[name] = (x - side * 0.7, y, 1.62)
-ANCHORS["Your office"] = (0.58, OY - 0.4 + 0.155, 1.05)
+ANCHORS["Your office"] = (PHONE[0] - 0.04, OY - 0.4 + PHONE[1] + 0.075, 1.05)
 scene["ondra_anchors"] = {k: list(v) for k, v in ANCHORS.items()}
 
 for o in bpy.data.objects:

@@ -1189,3 +1189,21 @@ STATUS "Known gaps".
   67 to 78 up close). Fixed: key "WhatsApp", window 62 to 80.
 - The link preview is a designed card (`public/og.jpg`, source in `design/brand/og/`), not whatever image a crawler
   picks.
+
+## 2026-11-28: The walk's people are rigged scans, seated in code
+
+- The licensed people that arrived are Renderpeople *rigged* scans standing in an A-pose (Eric and Carla), not posed
+  seated scans, and there are two for three seats. The founder chose to pose the rigs rather than buy posed ones, with
+  Eric as Daniel (Sales) and Carla as Maria (Service). The founder then asked for Eric as the owner too (the same
+  scan twice: Daniel is mostly seen from behind, the owner from the front).
+- `design/3d/floor/sit.py` seats them: the Max rig's bone tails are re-aimed at their children, an analytic two-bone
+  solve puts the shoes flat on the floor and the fingertips on the keys, the buttocks settle 1.5 cm into the cushion,
+  then the pose is baked to a static mesh. It reads seat and keyboard heights from the scene, so either scan fits.
+  Alternatives: Blender IK constraints (the rig's tails all point along +Y, so its IK chains are wrong without the
+  same re-aiming), or posed scans (look most natural, cost more, can't change pose).
+- The scans and their textures stay in `~/Desktop/models` and are never committed: the Renderpeople licence allows
+  rendering, not redistributing the files.
+- The owner's chair faced the back wall, with the desk behind it; only the top of a head showed over the chair back.
+  It now faces the desk and the door. The executive desk was a solid block, so it is now solid towards the door and
+  open underneath on the owner's side, the chair stands 0.85 m from the desk's centre, and the desk phone (with the
+  red VIP light and the "Your office" label anchor) moved 0.36 m nearer the owner's right hand.
