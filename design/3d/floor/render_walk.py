@@ -32,7 +32,7 @@ ap.add_argument("--end", type=int, default=None)
 ap.add_argument("--step", type=int, default=1)
 ap.add_argument("--portrait", action="store_true", help="9:16 framing for phones")
 ap.add_argument("--anchors-only", action="store_true")
-ap.add_argument("--device", choices=["gpu", "cpu"], default="gpu", help="Cycles device; gpu falls back to CPU when none is found")
+ap.add_argument("--device", choices=["gpu", "gpu-only", "cpu"], default="gpu", help="Cycles device; gpu falls back to CPU when none is found, and on Metal also uses the CPU; gpu-only leaves the CPU free for other work")
 a = ap.parse_args(argv)
 
 bpy.ops.wm.open_mainfile(filepath=a.blend)
@@ -40,8 +40,8 @@ s = bpy.context.scene
 cam = bpy.data.objects["CAM walk"]
 s.camera = cam
 s.cycles.samples = a.samples
-if a.device == "gpu":
-    cycles_device.use_gpu(s)
+if a.device in ("gpu", "gpu-only"):
+    cycles_device.use_gpu(s, with_cpu=a.device == "gpu")
 else:
     s.cycles.device = "CPU"
 if a.portrait:

@@ -18,11 +18,12 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agent as agent_mod  # noqa: E402
 import cars as cars_mod  # noqa: E402
+import sit as sit_mod  # noqa: E402
 
 # ---------------------------------------------------------------- args
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
@@ -30,6 +31,10 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--assets", required=True)
 ap.add_argument("--save", required=True)
 ap.add_argument("--screen", default=None, help="Image for the monitor screens (the Ondra inbox)")
+ap.add_argument("--story", choices=["people", "glass"], default="people",
+                help="people: Ondra answers at reception and routes to people at their desks (2026-11-28); glass: the earlier walk with a frosted-glass agent at every desk")
+ap.add_argument("--reception-screen", default=None, help="Image for the reception monitor (defaults to design/3d/screens/ondra-call.png)")
+ap.add_argument("--people", default=None, help="Folder of licensed posed people (.blend, .fbx, .glb/.gltf or .obj), matched to Sales, Service and Owner by file name (see load_scans); omitted, the dressed stand-ins are used")
 ap.add_argument("--human", default=None, help="MakeHuman base.obj (defaults to <assets>/human/base.obj)")
 ap.add_argument("--cars", default=None, help="Folder of production car .blend files (see cars.py); omit to use the CarConcept stand-in")
 ap.add_argument("--car-models", default="urus:black,bmw:silver,mustang:bronze,audi:silver", help="model:paint for each showroom slot, in order")
@@ -268,6 +273,34 @@ else:
     se.inputs["Color"].default_value = (0.75, 0.82, 1.0, 1)
 sl.new(se.outputs["Emission"], sn["Material Output"].inputs["Surface"])
 
+# The reception monitor shows Ondra on a call: its mark, its voice and the live transcript. Rendered into the scene,
+# so it lights the counter and reflects in it.
+RECEPTION_SCREEN = args.reception_screen or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "screens", "ondra-call.png")
+reception_screen_mat, rn, rl = new_mat("Reception screen")
+rn.remove(rn["Principled BSDF"])
+re_ = rn.new("ShaderNodeEmission")
+re_.inputs["Strength"].default_value = 1.1
+if os.path.exists(RECEPTION_SCREEN):
+    rt = rn.new("ShaderNodeTexImage")
+    rt.image = img(os.path.abspath(RECEPTION_SCREEN))
+    rl.new(rt.outputs["Color"], re_.inputs["Color"])
+else:
+    re_.inputs["Color"].default_value = (0.05, 0.07, 0.14, 1)
+rl.new(re_.outputs["Emission"], rn["Material Output"].inputs["Surface"])
+
+# Stand-in people: matte clay, plainly unfinished, until the licensed posed people are bought (see README).
+def person_material():
+    m, n, l = new_mat("Person stand-in")
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.42, 0.36, 0.31, 1)
+    b.inputs["Roughness"].default_value = 0.62
+    return m
+
+
+M["person"] = person_material()
+M["trail"] = emissive("Ondra trail", (0.16, 0.3, 1.0), 1.3)  # dim and saturated, so it reads periwinkle, not white
+M["phone_lit"] = emissive("Phone button", AI_BLUE, 30.0)
+
 
 # The agents: frosted glass with a soft AI-blue rim. Unmistakably not people.
 def agent_material():
@@ -415,14 +448,14 @@ def office_chair(name, loc, rot_z, seat_z=0.47):
     return root
 
 
-def monitor(name, loc, rot_z, parent=None):
+def monitor(name, loc, rot_z, parent=None, screen=None):
     root = empty(name, loc, (0, 0, rot_z))
     bezel = box(f"{name} bezel", (0.64, 0.025, 0.38), (0, 0, 0.36), M["plastic_black"], bevel=0.006)
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.0135, 0.36), rotation=(math.radians(90), 0, 0))
     scr = bpy.context.active_object
     scr.name = f"{name} screen"
     scr.scale = (0.61, 0.344, 1)
-    scr.data.materials.append(screen_mat)
+    scr.data.materials.append(screen or screen_mat)
     neck = box(f"{name} neck", (0.05, 0.04, 0.2), (0, 0.04, 0.12), M["metal_brushed"], bevel=0.008)
     foot = box(f"{name} foot", (0.24, 0.18, 0.012), (0, 0.04, 0.006), M["metal_brushed"], bevel=0.004)
     parent_to([bezel, scr, neck, foot], root)
@@ -467,33 +500,278 @@ def headset(name, root):
     parent_to(parts, root)
 
 
-# Desk stations. The agent sits on the aisle side and faces the wall; the screens face the agent,
-# so from the aisle you look over the agent's shoulder at the Ondra inbox.
-STATIONS = [
-    # (name, x, y, side, headset, monitors)
-    ("Reception", -3.7, -15.0, -1, True, 1),
-    ("WhatsApp", 3.7, -15.6, 1, False, 2),
-    ("Bookings", -3.7, -20.0, -1, False, 1),
-    ("Service", 3.7, -20.6, 1, True, 1),
-    ("Handoffs", -3.7, -25.0, -1, False, 2),
-    ("Follow-ups", 3.7, -25.6, 1, False, 1),
-]
-for name, x, y, side, has_headset, mons in STATIONS:
+# Desk stations. The figure sits on the aisle side and faces the wall; the screens face them, so from the aisle you
+# look over their shoulder at the Ondra inbox.
+if args.story == "glass":
+    STATIONS = [
+        # (name, x, y, side, headset, monitors, who): who is "agent", "person" or None (an empty desk, screens on)
+        ("Reception", -3.7, -15.0, -1, True, 1, "agent"),
+        ("WhatsApp", 3.7, -15.6, 1, False, 2, "agent"),
+        ("Bookings", -3.7, -20.0, -1, False, 1, "agent"),
+        ("Service", 3.7, -20.6, 1, True, 1, "agent"),
+        ("Handoffs", -3.7, -25.0, -1, False, 2, "agent"),
+        ("Follow-ups", 3.7, -25.6, 1, False, 1, "agent"),
+    ]
+else:
+    # Ondra answers at the reception counter by the door (no body: a voice on the screen) and routes work to people.
+    STATIONS = [
+        ("Sales", -3.7, -15.0, -1, False, 2, "person"),  # Daniel: the ready buyer lands here
+        ("Desk 2", 3.7, -15.6, 1, False, 1, None),
+        ("Desk 3", -3.7, -20.0, -1, False, 1, None),
+        ("Service", 3.7, -20.6, 1, False, 1, "person"),  # Maria
+        ("Desk 5", -3.7, -25.0, -1, False, 2, None),
+        ("Desk 6", 3.7, -25.6, 1, False, 1, None),
+    ]
+PERSON_TEMPLATE = None
+
+
+def cloth(name, color, rough=0.75, sheen=0.0):
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = rough
+    if sheen:
+        b.inputs["Sheen Weight"].default_value = sheen
+    return m
+
+
+def skin(name, color):
+    m, n, l = new_mat(name)
+    b = n["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = 0.5
+    b.inputs["Subsurface Weight"].default_value = 0.0  # scatter washed the tone out to white in these renders
+    b.inputs["Subsurface Radius"].default_value = (0.9, 0.45, 0.3)
+    b.inputs["Subsurface Scale"].default_value = 0.02
+    return m
+
+
+# Interim dressed stand-ins (founder, 2026-11-28): clothes, skin, shoes and hair painted onto the seated body by
+# region, so the test renders read as staff at their desks. Not for the site: real people are photoscans (README).
+OUTFITS = {
+    "Sales": {"top": cloth("Daniel shirt", (0.72, 0.71, 0.69), 0.7, 0.2), "legs": cloth("Daniel trousers", (0.025, 0.027, 0.032)),
+              "skin": skin("Daniel skin", (0.24, 0.13, 0.085)), "hair": (0.02, 0.015, 0.012), "long_hair": False},
+    "Service": {"top": cloth("Maria polo", (0.012, 0.022, 0.06), 0.8, 0.3), "legs": cloth("Maria trousers", (0.02, 0.02, 0.022)),
+                "skin": skin("Maria skin", (0.38, 0.22, 0.15)), "hair": (0.035, 0.022, 0.015), "long_hair": True},
+    "Owner": {"top": cloth("Owner jacket", (0.035, 0.035, 0.04), 0.6, 0.15), "legs": cloth("Owner trousers", (0.03, 0.03, 0.034)),
+              "skin": skin("Owner skin", (0.11, 0.055, 0.035)), "hair": (0.05, 0.05, 0.05), "long_hair": False},
+}
+M["shoe"] = cloth("Shoes", (0.012, 0.01, 0.01), 0.35)
+
+
+def dressed_person(key):
+    """A seated stand-in for one person: the body painted by region (head and hands skin, a top, trousers, shoes),
+    plus a hair shell. Returns (body template, hair template)."""
+    o = OUTFITS[key]
+    body, hc, hr = agent_mod.build_template(args.human or f"{A}/human/base.obj", o["top"], name=f"{key} template")
+    me = body.data
+    me.materials.clear()
+    for mat in (o["top"], o["legs"], o["skin"], M["shoe"]):
+        me.materials.append(mat)
+    # The hands are the front-most part above the lap (seated, the knees reach further forward than the hands).
+    y_front = min(p.center.y for p in me.polygons if p.center.z > 0.64)
+    for poly in me.polygons:
+        c = poly.center
+        if (c - hc).length < hr * 1.2 or (abs(c.x - hc.x) < 0.075 and hc.z - hr * 1.9 < c.z < hc.z - hr * 0.8):
+            poly.material_index = 2  # face, head and neck
+        elif c.y < y_front + 0.13 and c.z > 0.64:
+            poly.material_index = 2  # hands, reaching forward
+        elif c.z < 0.09:
+            poly.material_index = 3  # shoes
+        elif c.z < 0.6:
+            poly.material_index = 1  # trousers
+        else:
+            poly.material_index = 0  # shirt, polo or jacket
+    # Hair: a shell over the top and back of the head (longer, with a low bun, for Maria).
+    hair_mat = cloth(f"{key} hair", o["hair"], 0.6)  # no sheen: it renders near-white under these lights
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=32, ring_count=16, location=(hc.x, hc.y + hr * 0.12, hc.z + hr * 0.28))
+    hair = bpy.context.active_object
+    hair.name = f"{key} hair template"
+    hair.scale = (hr * 1.04, hr * 1.12, hr * (0.85 if o["long_hair"] else 0.72))
+    bpy.ops.object.transform_apply(scale=True)
+    if o["long_hair"]:
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=hr * 0.42, segments=24, ring_count=12, location=(hc.x, hc.y + hr * 1.05, hc.z - hr * 0.35))
+        bun = bpy.context.active_object
+        bpy.ops.object.select_all(action="DESELECT")
+        bun.select_set(True)
+        hair.select_set(True)
+        bpy.context.view_layer.objects.active = hair
+        bpy.ops.object.join()
+    bpy.ops.object.shade_smooth()
+    hair.data.materials.append(hair_mat)
+    hair.hide_render = True
+    hair.hide_viewport = True
+    return body, hair
+
+
+def place_person(key, name, loc, rot_z):
+    if key in SCANS:
+        return place_scan(key, name, loc, rot_z)
+    body, hair = PEOPLE[key]
+    fig = agent_mod.place(body, f"{name} person", loc, rot_z)
+    h = bpy.data.objects.new(f"{name} hair", hair.data)
+    h.location, h.rotation_euler = loc, (0, 0, rot_z)
+    bpy.context.scene.collection.objects.link(h)
+    return fig
+
+
+# --- licensed photoscanned people (founder, 2026-11-28: "we need the models to look like real humans") ---------
+# Each file in --people is matched to a seat by its name: daniel or sales, maria or service, owner or boss. Files that
+# match nothing fill the remaining seats in alphabetical order. A people.json in the folder fine-tunes any of them:
+#   {"Sales": {"file": "rp_dennis_posed_012.fbx", "rot": 180, "dx": 0, "dy": 0.05, "dz": -0.02, "scale": 1.0}}
+# rot turns the person in degrees (scans face -Y by default, the stand-ins' front); dx/dy/dz move them in metres in
+# their own frame (dy forward is towards the desk); scale only if the scan imports at the wrong size.
+# "file" may be a path inside the folder (Renderpeople ships each person in its own folder with a tex/ beside it).
+# A rigged, standing scan (Renderpeople "rigged", A-pose) is posed sitting at the keyboard by sit.py and baked.
+# "darken_back": 0.1 darkens a light waistcoat back to that fraction of its brightness (sit.darken_back).
+SCAN_KEYS = {"Sales": ("daniel", "sales"), "Service": ("maria", "service"), "Owner": ("owner", "boss")}
+# How a rigged scan is seated at each seat (sit.POSES; "pose" in people.json overrides), and the seat's cushion height.
+SCAN_POSE = {"Sales": "type", "Service": "type", "Owner": "phone"}
+OWNER_SEAT_Z = 0.5
+SCAN_EXT = (".blend", ".fbx", ".glb", ".gltf", ".obj")
+
+
+def import_scan(path):
+    """Import one scan file and return its new top-level objects (meshes, armatures, empties)."""
+    before = set(bpy.data.objects)
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".blend":
+        with bpy.data.libraries.load(path, link=False) as (src, dst):
+            dst.objects = list(src.objects)
+        for o in dst.objects:
+            if o is not None and o.type in {"MESH", "ARMATURE", "EMPTY", "CURVE"}:
+                bpy.context.scene.collection.objects.link(o)
+    elif ext == ".fbx":
+        bpy.ops.import_scene.fbx(filepath=path)
+    elif ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.wm.obj_import(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:  # scans sometimes ship with their own camera and lights: the scene has its own
+        if o.type in {"CAMERA", "LIGHT"}:
+            bpy.data.objects.remove(o, do_unlink=True)
+    return [o for o in bpy.data.objects if o not in before and o.parent is None]
+
+
+def load_scans(folder):
+    """Each seat's scan as a root empty, standing at the origin, feet on the floor, facing -Y. Hidden until placed."""
+    files = sorted(f for f in os.listdir(folder) if f.lower().endswith(SCAN_EXT) and not f.startswith("."))
+    tune = {}
+    if os.path.exists(os.path.join(folder, "people.json")):
+        import json
+        tune = json.load(open(os.path.join(folder, "people.json")))
+    chosen = {k: tune[k]["file"] for k in SCAN_KEYS if k in tune and "file" in tune[k]}
+    for k, words in SCAN_KEYS.items():
+        if k not in chosen:
+            hit = [f for f in files if any(w in f.lower() for w in words) and f not in chosen.values()]
+            if hit:
+                chosen[k] = hit[0]
+    rest = [f for f in files if f not in chosen.values()]
+    for k in SCAN_KEYS:
+        if k not in chosen and rest:
+            chosen[k] = rest.pop(0)
+    scans = {}
+    for k, f in chosen.items():
+        tops = import_scan(os.path.join(folder, f))
+        t = tune.get(k, {})
+        if t.get("darken_back"):
+            print(f"[people] {k}: darkened the back panel ({sit_mod.darken_back(tops, float(t['darken_back']))} vertices)")
+        seat_z = OWNER_SEAT_Z if k == "Owner" else SEAT_Z
+        pose = t.get("pose", SCAN_POSE[k])
+        seated = sit_mod.sit(tops, seat_z, os.path.join(folder, f), pose)  # a rigged, standing scan: pose it on the chair
+        if seated:
+            tops, rep = seated
+            root = empty(f"{k} scan")
+            for o in tops:
+                o.parent = root
+            sc = float(t.get("scale", 1.0))
+            root.scale = (sc, sc, sc)
+            root["tune"] = [math.radians(float(t.get("rot", 0))), float(t.get("dx", 0)), float(t.get("dy", 0)), float(t.get("dz", 0))]
+            for o in [root, *root.children_recursive]:
+                o.hide_render = o.hide_viewport = True
+            print(f"[people] {k}: {f}, rigged: posed seated ({pose}). {rep['standing']:.2f} m standing, {rep['height']:.2f} m seated, "
+                  f"seat contact {rep['seat']:.3f} m (cushion top {seat_z:.3f}), soles {rep['floor']:.3f} m, scale {sc:.3f}")
+            scans[k] = root
+            continue
+        root = empty(f"{k} scan")
+        for o in tops:
+            o.parent = root
+        bpy.context.view_layer.update()
+        pts = [o.matrix_world @ Vector(c) for o in root.children_recursive if o.type == "MESH" for c in o.bound_box]
+        if not pts:
+            print(f"[people] {f}: no meshes, skipped")
+            continue
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        sc = float(t.get("scale", 1.0))
+        height = (hi.z - lo.z) * sc
+        if not 0.9 < height < 2.1:  # a seated person is about 1.2 to 1.4 m tall; anything else imported in the wrong units
+            print(f"[people] {f}: {height:.2f} m tall as imported, rescaled to a seated 1.3 m (set scale in people.json to override)")
+            sc *= 1.3 / max(hi.z - lo.z, 1e-6)
+        for o in tops:  # centre the footprint on the origin and stand them on the floor, then scale and turn
+            o.location -= Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+        root.scale = (sc, sc, sc)
+        root["tune"] = [math.radians(float(t.get("rot", 0))), float(t.get("dx", 0)), float(t.get("dy", 0)), float(t.get("dz", 0))]
+        for o in [root, *root.children_recursive]:
+            o.hide_render = o.hide_viewport = True
+        print(f"[people] {k}: {f}, {height:.2f} m, scale {sc:.3f}")
+        scans[k] = root
+    return scans
+
+
+def place_scan(key, name, loc, rot_z):
+    """Move the seat's scan into place (each scan is used once, so it is moved rather than copied)."""
+    root = SCANS[key]
+    rot, dx, dy, dz = root["tune"]
+    turn = rot_z + rot
+    # dy forward: the figures' front is -Y, so forward is -Y turned by the seat's rotation
+    off = Vector((dx, -dy, 0))
+    off.rotate(Euler((0, 0, rot_z)))
+    root.location = Vector(loc) + off + Vector((0, 0, dz))
+    root.rotation_euler = (0, 0, turn)
+    root.name = f"{name} person"
+    for o in [root, *root.children_recursive]:
+        o.hide_render = o.hide_viewport = False
+    return root
+
+
+PEOPLE, SCANS = {}, {}
+if args.story == "people":
+    if args.people:
+        SCANS = load_scans(os.path.expanduser(args.people))
+    PEOPLE = {k: dressed_person(k) for k in OUTFITS if k not in SCANS}  # a stand-in only where no scan was found
+for name, x, y, side, has_headset, mons, who in STATIONS:
     face_wall = math.radians(-90) if side < 0 else math.radians(90)  # turns the figure's -Y towards the wall
     desk(f"{name} desk", (x, y, 0), face_wall + math.pi, monitors=mons)
     seat = Vector((x - side * 0.7, y, 0))
     office_chair(f"{name} chair", seat, face_wall, seat_z=SEAT_Z)
-    fig = agent_mod.place(TEMPLATE, f"{name} agent", seat, face_wall)
-    if has_headset:
-        headset(name, fig)
+    if who == "agent":
+        fig = agent_mod.place(TEMPLATE, f"{name} agent", seat, face_wall)
+        if has_headset:
+            headset(name, fig)
+    elif who == "person":
+        place_person(name, name, seat, face_wall)
     pendant(x - side * 0.6, y, light=True)
+
+if args.story == "people":
+    # The reception counter just inside the door. Nobody behind it: Ondra answers on the monitor facing the aisle.
+    # It faces the door, so the first shot looks past Ondra's screen into the dark showroom, not at the glass wall.
+    RX, RY = -2.2, -1.2
+    box("Reception counter", (2.4, 0.7, 1.06), (RX, RY - 0.1, 0.53), M["walnut_desk"], bevel=0.01)
+    box("Reception counter top", (2.5, 0.8, 0.04), (RX, RY - 0.1, 1.08), M["walnut_desk"], bevel=0.006)
+    box("Reception kick", (2.3, 0.62, 0.08), (RX, RY - 0.1, 0.04), M["metal_black"])
+    monitor("Reception monitor", (RX, RY + 0.12, 1.1), math.radians(180), screen=reception_screen_mat)
+    box("Reception phone", (0.2, 0.16, 0.05), (RX + 0.62, RY + 0.1, 1.125), M["plastic_black"], bevel=0.01)
+    box("Reception phone light", (0.022, 0.022, 0.01), (RX + 0.68, RY + 0.16, 1.152), M["phone_lit"])
+    pendant(RX, RY, z=3.0, light=True)
 
 # Customer chairs across each desk, empty: waiting for buyers.
 def furniture(mid, name, loc, rot_z, scale=1.0):
     return group(import_single(f"{A}/models/{mid}/{mid}.gltf"), name, loc, rot_z, scale)
 
 
-for name, x, y, side, _h, _m in STATIONS:
+for name, x, y, side, _h, _m, _who in STATIONS:
     for k, dy in enumerate((-0.42, 0.42)):
         furniture("modern_arm_chair_01", f"{name} visitor {k}", (x + side * 1.05, y + dy, 0), math.radians(90 if side < 0 else -90))
 
@@ -581,17 +859,25 @@ for (sx, sy, lx, ly) in [(ow, 0.03, 0, OY + od / 2), (0.03, od, -ow / 2, OY), (0
     g.visible_shadow = False
 box("Office header", (ow + 0.1, od + 0.1, 0.08), (0, OY, 3.04), M["metal_black"])
 box("Office door frame", (0.06, 0.06, 3.0), (0.9, OY + od / 2, 1.5), M["metal_black"])
+# The owner sits on the far side of the desk, facing it and the door (2026-11-28: the chair used to face the back
+# wall). The desk is solid towards the door and open on the owner's side for their knees; the phone sits near the
+# owner's edge, on their right, where a seated hand reaches it.
+PHONE = (0.45, -0.28)  # desk-local x, y
+OWNER_SEAT = Vector((0, OY - 0.4 - 0.85, 0))
 exec_desk = empty("Owner desk", (0, OY - 0.4, 0))
 dparts = [
     box("Owner desk top", (2.1, 0.95, 0.06), (0, 0, 0.74), M["walnut_desk"], bevel=0.006),
-    box("Owner desk body", (2.0, 0.85, 0.7), (0, -0.02, 0.36), M["walnut_desk"], bevel=0.006),
+    # Solid towards the door, open underneath on the owner's side for their knees.
+    box("Owner desk body", (2.0, 0.42, 0.7), (0, 0.19, 0.36), M["walnut_desk"], bevel=0.006),
     box("Owner laptop", (0.34, 0.24, 0.012), (-0.15, 0.05, 0.776), M["metal_brushed"], bevel=0.004),
-    box("Owner phone", (0.2, 0.16, 0.05), (0.62, 0.08, 0.795), M["plastic_black"], bevel=0.01),
+    box("Owner phone", (0.2, 0.16, 0.05), (PHONE[0], PHONE[1], 0.795), M["plastic_black"], bevel=0.01),
 ]
-led = box("Owner phone LED", (0.026, 0.026, 0.012), (0.58, 0.155, 0.822), M["led_red"])
+led = box("Owner phone LED", (0.026, 0.026, 0.012), (PHONE[0] - 0.04, PHONE[1] + 0.075, 0.822), M["led_red"])
 dparts.append(led)
 parent_to(dparts, exec_desk)
-office_chair("Owner chair", (0, OY - 1.2, 0), 0.0, seat_z=0.5)
+office_chair("Owner chair", OWNER_SEAT, math.pi, seat_z=OWNER_SEAT_Z)
+if args.story == "people":
+    place_person("Owner", "Owner", OWNER_SEAT, math.pi)  # you, at your desk, reaching for the phone
 lamp = import_gltf(f"{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf")
 group(lamp, "Owner lamp", (-0.8, OY - 0.4, 0.77), rot_z=math.radians(160), scale=1.0)
 for o in lamp:
@@ -649,20 +935,81 @@ camera("CAM office", (-0.35, -29.2, 1.5), (0.05, -34.9, 0.95), 35, focus=5.4, fs
 scene.camera = bpy.data.objects["CAM establishing"]
 
 # ---------------------------------------------------------------- the walk (one continuous camera path)
-# Frame: (camera position, look-at point). Walks in from the entrance, turns to each pair of desks,
-# and ends at the owner's office door. Bezier keys give eased, motivated moves.
-WALK = [
-    (1, (0.0, 3.2, 1.62), (0.0, -24.0, 1.2)),
-    (32, (0.15, -5.5, 1.6), (0.0, -20.0, 1.2)),
-    (56, (0.55, -12.2, 1.58), (-3.5, -15.6, 1.05)),  # Reception, on the left
-    (74, (-0.35, -14.6, 1.58), (3.6, -16.4, 1.05)),  # WhatsApp, on the right
-    (92, (0.45, -17.4, 1.58), (-3.5, -20.6, 1.05)),  # Bookings
-    (108, (-0.35, -19.8, 1.58), (3.6, -21.4, 1.05)),  # Service
-    (124, (0.4, -22.6, 1.58), (-3.5, -25.6, 1.05)),  # Handoffs
-    (138, (-0.3, -24.6, 1.58), (3.6, -26.4, 1.05)),  # Follow-ups
-    (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # the owner's office
-    (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
-]
+# Frame: (camera position, look-at point). Bezier keys give eased, motivated moves.
+if args.story == "glass":
+    # Walks in from the entrance, turns to each pair of desks, ends at the owner's office door.
+    WALK = [
+        (1, (0.0, 3.2, 1.62), (0.0, -24.0, 1.2)),
+        (32, (0.15, -5.5, 1.6), (0.0, -20.0, 1.2)),
+        (56, (0.55, -12.2, 1.58), (-3.5, -15.6, 1.05)),  # Reception, on the left
+        (74, (-0.35, -14.6, 1.58), (3.6, -16.4, 1.05)),  # WhatsApp, on the right
+        (92, (0.45, -17.4, 1.58), (-3.5, -20.6, 1.05)),  # Bookings
+        (108, (-0.35, -19.8, 1.58), (3.6, -21.4, 1.05)),  # Service
+        (124, (0.4, -22.6, 1.58), (-3.5, -25.6, 1.05)),  # Handoffs
+        (138, (-0.3, -24.6, 1.58), (3.6, -26.4, 1.05)),  # Follow-ups
+        (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # the owner's office
+        (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
+    ]
+else:
+    # Opens close on Ondra answering at reception, pulls back into the room, then follows Ondra's trail: the ready
+    # buyer to Daniel in sales, the service question to Maria, and the VIP's call to your office.
+    WALK = [
+        (1, (RX + 0.05, RY + 1.3, 1.5), (RX, RY + 0.12, 1.45)),  # Ondra on the reception screen
+        (14, (RX + 0.35, RY + 1.75, 1.53), (RX - 0.1, RY, 1.4)),
+        (34, (0.6, 1.9, 1.62), (-2.0, -6.0, 1.15)),  # pull back: the counter, the floor, the trail starting
+        (54, (0.15, -5.5, 1.6), (-0.6, -16.0, 0.9)),
+        (76, (0.55, -12.4, 1.58), (-3.0, -15.1, 0.7)),  # Sales: Daniel
+        (92, (0.1, -16.4, 1.6), (0.6, -24.0, 1.15)),
+        (108, (-0.4, -18.3, 1.58), (3.0, -20.7, 0.7)),  # Service: Maria
+        (130, (0.0, -23.5, 1.6), (0.0, -34.5, 1.05)),
+        (164, (0.05, -27.9, 1.56), (0.05, -34.9, 0.98)),  # your office
+        (180, (0.05, -29.0, 1.55), (0.05, -34.9, 0.95)),
+    ]
+
+    # Ondra's trail: thin periwinkle lines on the floor from reception to each person, drawn ahead of the camera, so
+    # you watch the work being routed. One line per destination; they share the aisle, so they read as one route
+    # that branches. A small ring lights up where each one arrives. The product's signature (Ondra-blue provenance),
+    # built into the room, not drawn on top.
+    SPINE = [(RX + 1.3, RY - 0.1), (-0.4, -2.4), (0.0, -4.4)]
+    ROUTES = [
+        # (name, points after the spine, frame it starts drawing, frame it arrives)
+        ("to Daniel", [(0.0, -12.0), (-1.6, -14.4), (-2.5, -15.0)], 20, 60),
+        ("to Maria", [(0.0, -12.0), (0.0, -17.6), (1.5, -20.1), (2.5, -20.6)], 52, 96),
+        ("to your office", [(0.0, -12.0), (0.0, -31.4), (0.9, -32.6), (0.5, -33.7)], 88, 140),
+    ]
+
+    def route_curve(name, pts, f0, f1):
+        cd = bpy.data.curves.new(f"Ondra trail {name}", "CURVE")
+        cd.dimensions = "3D"
+        cd.bevel_depth = 0.016  # a 3 cm light line: thinner disappears at the far desks
+        cd.bevel_resolution = 2
+        cd.bevel_factor_mapping_end = "SPLINE"
+        sp = cd.splines.new("NURBS")
+        sp.points.add(len(pts) - 1)
+        for k, (x, y) in enumerate(pts):
+            sp.points[k].co = (x, y, 0.012, 1)
+        sp.order_u = 3
+        sp.use_endpoint_u = True
+        sp.resolution_u = 24
+        ob = bpy.data.objects.new(f"Ondra trail {name}", cd)
+        cd.materials.append(M["trail"])
+        link(ob)
+        for f, v in [(1, 0.0), (f0, 0.0), (f1, 1.0)]:
+            cd.bevel_factor_end = v
+            cd.keyframe_insert("bevel_factor_end", frame=f)
+        # The arrival ring, on the floor where the line ends.
+        ex, ey = pts[-1]
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.26, minor_radius=0.006, location=(ex, ey, 0.008))
+        ring = bpy.context.active_object
+        ring.name = f"Ondra arrival {name}"
+        ring.data.materials.append(M["trail"])
+        for f, sc in [(1, 0.001), (f1 - 1, 0.001), (f1 + 6, 1.0)]:
+            ring.scale = (sc, sc, sc)
+            ring.keyframe_insert("scale", frame=f)
+
+    for name, pts, f0, f1 in ROUTES:
+        route_curve(name, SPINE + pts, f0, f1)
+
 walk_target = empty("Walk target", WALK[0][2])
 wcd = bpy.data.cameras.new("CAM walk")
 wcd.lens = 28
@@ -683,11 +1030,17 @@ for f, loc, tgt in WALK:
 scene.frame_start = 1
 scene.frame_end = WALK[-1][0]
 
-# Label anchors: points above each agent's head (and the VIP phone) that the web player pins labels to.
+# Label anchors: points above each figure's head (and the VIP phone) that the web player pins labels to.
 ANCHORS = {}
-for name, x, y, side, _h, _m in STATIONS:
-    ANCHORS[name] = (x - side * 0.7, y, 1.62)
-ANCHORS["Your office"] = (0.58, OY - 0.4 + 0.155, 1.05)
+if args.story == "glass":
+    for name, x, y, side, _h, _m, _who in STATIONS:
+        ANCHORS[name] = (x - side * 0.7, y, 1.62)
+else:
+    ANCHORS["Ondra"] = (RX, RY + 0.12, 1.86)  # above the reception screen
+    for name, x, y, side, _h, _m, who in STATIONS:
+        if who == "person":
+            ANCHORS[name] = (x - side * 0.7, y, 1.62)
+ANCHORS["Your office"] = (PHONE[0] - 0.04, OY - 0.4 + PHONE[1] + 0.075, 1.05)
 scene["ondra_anchors"] = {k: list(v) for k, v in ANCHORS.items()}
 
 for o in bpy.data.objects:

@@ -1176,3 +1176,50 @@ STATUS "Known gaps".
   handoff, no booking), a callback task goes to sales. The call's outcome is `went_quiet`.
 - 10 seconds rather than LiveKit's default 15: on a phone, 15 seconds of silence already feels like the line dropped.
   Tune after real calls.
+
+## 2026-11-28: One walk: the robot photos are gone
+
+- The floor tour's still version (shown before the page's script runs, to people with reduced motion on, and to
+  link-preview bots and search engines) used five Figma-generated photos with humanoid robots. They read as
+  AI-generated, and one became the link preview when the founder shared the site. The founder likes the 3D walk, so
+  the stills are now frames of that same walk (frames 1, 54, 92, 124, 158): one walk, held still where motion isn't
+  wanted. Supersedes the 2026-11-25 robot-photo decision.
+- Found while doing it: the walk's "Texts and email" label never appeared. It looked up the desk as "Messages" while
+  the render names it "WhatsApp", and its window (frames 38 to 72) mostly missed when the desk is in view (frames
+  67 to 78 up close). Fixed: key "WhatsApp", window 62 to 80.
+- The link preview is a designed card (`public/og.jpg`, source in `design/brand/og/`), not whatever image a crawler
+  picks.
+
+## 2026-11-28: The walk's people are rigged scans, seated in code
+
+- The licensed people that arrived are Renderpeople *rigged* scans standing in an A-pose (Eric and Carla), not posed
+  seated scans, and there are two for three seats. The founder chose to pose the rigs rather than buy posed ones, with
+  Eric as Daniel (Sales) and Carla as Maria (Service). The founder then asked for Eric as the owner too (the same
+  scan twice: Daniel is mostly seen from behind, the owner from the front).
+- `design/3d/floor/sit.py` seats them: the Max rig's bone tails are re-aimed at their children, an analytic two-bone
+  solve puts the shoes flat on the floor and the fingertips on the keys, the buttocks settle 1.5 cm into the cushion,
+  then the pose is baked to a static mesh. It reads seat and keyboard heights from the scene, so either scan fits.
+  Alternatives: Blender IK constraints (the rig's tails all point along +Y, so its IK chains are wrong without the
+  same re-aiming), or posed scans (look most natural, cost more, can't change pose).
+- The scans and their textures stay in `~/Desktop/models` and are never committed: the Renderpeople licence allows
+  rendering, not redistributing the files.
+- The owner's chair faced the back wall, with the desk behind it; only the top of a head showed over the chair back.
+  It now faces the desk and the door. The executive desk was a solid block, so it is now solid towards the door and
+  open underneath on the owner's side, the chair stands 0.85 m from the desk's centre, and the desk phone (with the
+  red VIP light and the "Your office" label anchor) moved 0.36 m nearer the owner's right hand.
+
+## 2026-12-03: White buttons and a black hero on the site; the walk tells the people story
+
+- Primary buttons on the marketing site are white (`--color-frost: #fff`, text `#0a0a0a`), not champagne. The page
+  is mostly warm photography (amber floor, lamps, walnut), and a champagne button is the same hue, so it melted into
+  it; white is the only non-warm thing on the page, so "Book a demo" is what the eye finds. The warmth now comes from
+  the photography, and blue stays Ondra's alone. Ghost-button rings and people's labels are white to match. The
+  dashboard (`apps/web`) keeps champagne for now. Alternatives mocked on the real page: champagne (kept), cool or
+  navy palettes (rejected: blue is the AI, and navy is Numa's look), and a gray frosted panel behind the headline
+  (rejected: a template look, and on phones it fills the screen).
+- The hero's overlay is plain black at 40% over walk frame 54 (the aisle, people at their desks, Ondra's blue line),
+  not the espresso tint, the 55% image and the amber glow. The walk's new first frame is a close-up of the reception
+  monitor, and any headline over it sits on the monitor's own text.
+- The floor tour follows the new walk: Ondra answers at reception, then sales goes to Daniel, service to Maria and
+  VIPs to your office. Captions, labels and alt text say so (no more "an AI agent at every desk"); people's labels
+  are white, Ondra's blue. The stills (`public/floor`) are frames 20, 76, 108 and 164.
