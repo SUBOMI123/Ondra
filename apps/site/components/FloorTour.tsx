@@ -11,13 +11,16 @@ import { useEffect, useRef, useState } from "react";
  * its screen position in every frame, from the anchors.json written by design/3d/floor/render_walk.py.
  *
  * Static mode (reduced motion, or before JS runs): stills from the same walk (public/floor, frames
- * 1, 54, 92, 124 and 158) as a plain sequence of figures with the labels listed under each one.
+ * 20, 76, 108 and 164) as a plain sequence of figures with the labels listed under each one.
  * Nothing is hidden. There is one walk: the stills are it, held still.
  *
- * The walk is rendered in Blender (design/3d/README.md). No badges, plates or people.
+ * The story (founder, 2026-11-28; people walk 2026-12-02): Ondra answers on the reception screen and its
+ * blue line hands each customer to a person: sales to Daniel, service to Maria, VIPs to your office.
+ * Rendered in Blender (design/3d/README.md); the people are licensed scans, never shown as the AI.
  */
 
-type Label = { u: number; v: number; role: string; name: string; doing: string; vip?: boolean };
+/** person: a member of staff (white, like the owner), not the AI (blue) */
+type Label = { u: number; v: number; role: string; name: string; doing: string; vip?: boolean; person?: boolean };
 type Scene = {
   src: string;
   alt: string;
@@ -36,57 +39,41 @@ const IMG_H = 864;
 
 const SCENES: Scene[] = [
   {
-    src: "/floor/entrance",
-    alt: "Walking into a dealership showroom at night: cars on both sides of the aisle, AI agents at desks further down, a glass office at the end",
-    focus: [0.5, 0.47],
-    pan: [0.5, 0.5],
-    labels: [],
-  },
-  {
-    src: "/floor/desks-1",
-    alt: "Reception: frosted-glass AI agents at walnut desks answering calls and messages, beside the cars on the showroom floor",
-    title: "Reception",
-    line: "Calls answered on the first ring and messages within seconds, day or night.",
+    src: "/floor/reception",
+    alt: "The reception counter of a dealership showroom at night: Ondra answering a call on the monitor, and a blue line leading from it down the aisle to the desks",
+    title: "Ondra answers first",
+    line: "Calls on the first ring, texts and WhatsApp in seconds, day or night.",
     focus: [0.5, 0.4],
-    pan: [0.12, 0.84],
-    labels: [
-      { u: 0.166, v: 0.24, role: "Voice agent", name: "Reception", doing: "On a call about the Silverado" },
-      { u: 0.8, v: 0.28, role: "Messaging agent", name: "Texts and email", doing: "Sending photos of the Highlander" },
-    ],
+    pan: [0.3, 0.7],
+    labels: [{ u: 0.545, v: 0.219, role: "Ondra", name: "Reception", doing: "On a call about the white RAV4" }],
   },
   {
-    src: "/floor/desks-2",
-    alt: "Bookings and service: AI agents at walnut desks along the slatted wall, booking test drives and service on their screens",
-    title: "Bookings and service",
-    line: "Test drives and service appointments go straight into your calendar.",
-    focus: [0.45, 0.45],
-    pan: [0.1, 0.86],
-    labels: [
-      { u: 0.14, v: 0.27, role: "Booking agent", name: "Test drives and visits", doing: "Booking a test drive for Saturday" },
-      { u: 0.83, v: 0.33, role: "Service agent", name: "Service desk", doing: "Fitting an oil change into Bay 2" },
-    ],
-  },
-  {
-    src: "/floor/desks-3",
-    alt: "Your team: an AI agent at a desk with two monitors, passing ready buyers to the sales team and drafting follow-ups",
-    title: "Your team",
-    line: "When a buyer is ready, the right salesperson gets them with the whole story. Follow-ups wait for your OK.",
+    src: "/floor/sales",
+    alt: "A salesperson at his desk with two monitors, where Ondra's blue line ends in a ring on the floor beside his chair",
+    title: "Ready buyers go to sales",
+    line: "When a buyer wants to come in, the right salesperson gets them with the whole conversation.",
     focus: [0.5, 0.4],
-    pan: [0.14, 0.9],
-    labels: [
-      { u: 0.195, v: 0.14, role: "Routing agent", name: "Handoffs", doing: "Passing a ready buyer to Daniel" },
-      { u: 0.9, v: 0.28, role: "Follow-up agent", name: "Follow-ups", doing: "Checking in with buyers who went quiet" },
-    ],
+    pan: [0.3, 0.7],
+    labels: [{ u: 0.514, v: 0.214, role: "Sales", name: "Daniel", doing: "Has the RAV4 buyer Ondra booked for Saturday", person: true }],
+  },
+  {
+    src: "/floor/service",
+    alt: "A service advisor typing at her desk, where Ondra's blue line ends beside her chair",
+    title: "Service goes to service",
+    line: "Repairs and appointments land with your advisor, already booked into a bay.",
+    focus: [0.5, 0.4],
+    pan: [0.3, 0.7],
+    labels: [{ u: 0.484, v: 0.194, role: "Service", name: "Maria", doing: "Brake job booked into Bay 1 for 7 am", person: true }],
   },
   {
     src: "/floor/office",
-    alt: "An empty glass office at the end of the floor: a walnut desk and a monitor, where your VIPs' calls ring",
+    alt: "The owner's glass office at the end of the floor, the owner reaching for the desk phone as Ondra's blue line arrives",
     title: "Your office",
     line: "Your best clients get you, not the AI. Their calls ring straight to your phone.",
     vip: true,
-    focus: [0.58, 0.48],
-    pan: [0.45, 0.62],
-    labels: [{ u: 0.61, v: 0.44, role: "You", name: "Your office", doing: "Robert Hale is calling. It rings your phone.", vip: true }],
+    focus: [0.46, 0.48],
+    pan: [0.4, 0.55],
+    labels: [{ u: 0.461, v: 0.483, role: "You", name: "Your office", doing: "Robert Hale is calling. It rings your phone.", vip: true }],
   },
 ];
 
@@ -96,7 +83,7 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 
 function LabelCard({ l, className = "", style }: { l: Label; className?: string; style?: React.CSSProperties }) {
   return (
-    <div className={`floor-label ${l.vip ? "you" : ""} ${className}`} style={style}>
+    <div className={`floor-label ${l.vip ? "you" : l.person ? "person" : ""} ${className}`} style={style}>
       <span className="role">
         <i />
         {l.role}
@@ -127,9 +114,9 @@ function StaticTour() {
   return (
     <section id="walkthrough" aria-label="Walk the dealership floor" className="on-dark bg-night py-20 text-white sm:py-28">
       <div className="mx-auto w-full max-w-(--container-page) px-4 sm:px-7">
-        <h2 className="font-display text-h2 max-w-[14ch]">Walk in. Every desk is staffed.</h2>
+        <h2 className="font-display text-h2 max-w-[14ch]">Walk in. Ondra answers, your people take it from there.</h2>
         <div className="mt-12 space-y-16">
-          {SCENES.slice(1).map((s) => (
+          {SCENES.map((s) => (
             <figure key={s.src}>
               <img
                 src={`${s.src}.jpg`}
@@ -157,7 +144,7 @@ function StaticTour() {
             </figure>
           ))}
         </div>
-        <p className="font-display text-h2 mt-20 max-w-[16ch]">Your team, with a lot more hands.</p>
+        <p className="font-display text-h2 mt-20 max-w-[16ch]">Ondra answers. Your people close.</p>
       </div>
     </section>
   );
@@ -170,22 +157,20 @@ type WalkLabel = { key: string; win: [number, number]; label: Label };
 type WalkCaption = { title: string; line: string; win: [number, number]; vip?: boolean };
 
 const N_FRAMES = 180;
-// Frame windows come from the camera path: a label shows while its desk is ahead of the camera, within about 8 m and on screen, and only during its own caption so the two never disagree.
+// Frame windows come from the camera path and anchors.json: a label shows while its desk is on screen and close, and
+// only during its own caption so the two never disagree. Ondra's screen is in view at frames 9-36, Daniel's desk to
+// 80, Maria's at 94-113 and the office from 115.
 const WALK_LABELS: WalkLabel[] = [
-  { key: "Reception", win: [36, 72], label: SCENES[1].labels[0] },
-  // The render names this desk "WhatsApp". It is in view up close at frames 67-78, so its label shows then.
-  { key: "WhatsApp", win: [62, 80], label: SCENES[1].labels[1] },
-  { key: "Bookings", win: [72, 100], label: SCENES[2].labels[0] },
-  { key: "Service", win: [72, 106], label: SCENES[2].labels[1] },
-  { key: "Handoffs", win: [106, 130], label: SCENES[3].labels[0] },
-  { key: "Follow-ups", win: [106, 144], label: SCENES[3].labels[1] },
-  { key: "Your office", win: [150, 174], label: SCENES[4].labels[0] },
+  { key: "Ondra", win: [14, 36], label: SCENES[0].labels[0] },
+  { key: "Sales", win: [52, 82], label: SCENES[1].labels[0] },
+  { key: "Service", win: [92, 114], label: SCENES[2].labels[0] },
+  { key: "Your office", win: [124, 172], label: SCENES[3].labels[0] },
 ];
 const WALK_CAPTIONS: WalkCaption[] = [
-  { title: SCENES[1].title!, line: SCENES[1].line!, win: [38, 72] },
-  { title: SCENES[2].title!, line: SCENES[2].line!, win: [72, 106] },
-  { title: SCENES[3].title!, line: SCENES[3].line!, win: [106, 148] },
-  { title: SCENES[4].title!, line: SCENES[4].line!, win: [150, 172], vip: true },
+  { title: SCENES[0].title!, line: SCENES[0].line!, win: [14, 46] },
+  { title: SCENES[1].title!, line: SCENES[1].line!, win: [50, 84] },
+  { title: SCENES[2].title!, line: SCENES[2].line!, win: [88, 120] },
+  { title: SCENES[3].title!, line: SCENES[3].line!, win: [124, 172], vip: true },
 ];
 const OUTRO_FROM = 170;
 
@@ -321,7 +306,7 @@ function Cinematic() {
         lab.style.opacity = String(vis);
       });
 
-      if (introRef.current) introRef.current.style.opacity = String(1 - smooth(clamp((f - 8) / 26)));
+      if (introRef.current) introRef.current.style.opacity = String(1 - smooth(clamp((f - 3) / 10)));
       if (outroRef.current) {
         outroRef.current.style.opacity = String(outro);
         outroRef.current.style.pointerEvents = outro > 0.5 ? "auto" : "none";
@@ -355,7 +340,7 @@ function Cinematic() {
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label="A walk down the aisle of a dealership showroom at night: cars on both sides, an AI agent at every desk, and an empty glass office at the end"
+          aria-label="A walk through a dealership showroom at night: Ondra answers on the reception screen, and a blue line carries each customer to a person: a salesperson, a service advisor, and the owner in the glass office at the end"
           className="absolute inset-0 size-full"
         />
         {/* Scrim for legibility of captions, strongest at the bottom */}
@@ -389,17 +374,17 @@ function Cinematic() {
         </div>
 
         <div ref={introRef} className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto w-full max-w-(--container-page) px-4 pb-14 sm:px-7 sm:pb-20">
-          <h2 className="font-display max-w-[13ch] text-[clamp(2.25rem,1.4rem+3.6vw,4.5rem)] font-normal leading-[1.02] tracking-[-0.04em]">Walk in. Every desk is staffed.</h2>
+          <h2 className="font-display max-w-[13ch] text-[clamp(2.25rem,1.4rem+3.6vw,4.5rem)] font-normal leading-[1.02] tracking-[-0.04em]">Walk in. The phone's already answered.</h2>
           <p className="text-small mt-4 text-white/60">Keep scrolling to walk the floor</p>
         </div>
 
         <div ref={outroRef} className="absolute inset-0 flex items-center justify-center bg-night/80 px-4 text-center opacity-0">
           <div>
             <p className="font-display mx-auto max-w-[15ch] text-[clamp(2.25rem,1.4rem+3.8vw,4.75rem)] font-normal leading-[1.02] tracking-[-0.04em]">
-              Your team, with a lot more hands.
+              Ondra answers. Your people close.
             </p>
             <p className="text-lead mx-auto mt-5 max-w-[42ch] text-white/75">
-              Ondra covers the phones, the inbox and the calendar, so your people can spend their time with buyers.
+              Every call, text and WhatsApp answered in seconds, then handed to the right person on your team.
             </p>
           </div>
         </div>

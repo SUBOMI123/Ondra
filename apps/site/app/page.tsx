@@ -113,21 +113,21 @@ function Nav() {
 function Hero() {
   return (
     <section id="top" className="relative isolate flex min-h-[min(940px,100svh)] flex-col overflow-hidden bg-night text-fg">
-      {/* The first frame of the 3D walk under a night sky, so the hero flows straight into the floor tour below. */}
+      {/* A frame from the 3D walk: the aisle, with people at their desks and Ondra's blue line running to them. A
+          plain black layer keeps the headline readable and lets the showroom's own warm light show (founder,
+          2026-12-03: black, not the earlier espresso tint and amber glow). */}
       <picture>
-        <source media="(max-aspect-ratio: 6/5)" srcSet="/walk-portrait/frame_0001.jpg" />
+        <source media="(max-aspect-ratio: 6/5)" srcSet="/walk-portrait/frame_0054.jpg" />
         <img
-          src="/walk/frame_0001.jpg"
+          src="/walk/frame_0054.jpg"
           width={1600}
           height={900}
           alt=""
           fetchPriority="high"
-          className="absolute inset-0 -z-20 size-full object-cover object-bottom opacity-55 motion-safe:animate-settle"
+          className="absolute inset-0 -z-20 size-full object-cover object-bottom motion-safe:animate-settle"
         />
       </picture>
-      {/* Night above, a warm sodium glow rising off the polished floor */}
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,var(--color-night)_0%,rgb(11_9_7/0.72)_38%,rgb(11_9_7/0.25)_68%,var(--color-night)_100%)]" />
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-[70%] bg-[radial-gradient(70%_55%_at_50%_100%,rgb(242_163_58/0.22),transparent_70%)]" />
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-black/40 via-black/40 via-70% to-night" />
 
       <Wrap className="flex flex-1 flex-col items-center justify-center pb-12 pt-40 text-center sm:pb-16">
         <HeroTitle text="Your dealership, fully staffed." className="font-display text-display max-w-[14ch] text-balance" />

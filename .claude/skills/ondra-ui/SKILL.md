@@ -23,7 +23,7 @@ A landing page for the product is still Persuade. A settings screen is still Ope
 ## 2. Named rules (these are product rules, not taste)
 
 <!-- rule:blue-is-the-ai -->
-**Blue is the AI.** Periwinkle (`ai` `#B3C5FF` text, `ai-subtle` `#161A2C` surface, `brand` `#8AA6FF` dots and rings) marks anything Ondra said, drafted, booked, summarised or suggested, always with a label naming it ("Sent by Ondra"). Blue is atmosphere and provenance, never a loud fill. Actions are champagne pills (`btn-primary`: `#EAD9B5` with near-black text) and ghost pills (`btn-quiet`). No saturated blue buttons anywhere.
+**Blue is the AI.** Periwinkle (`ai` `#B3C5FF` text, `ai-subtle` `#161A2C` surface, `brand` `#8AA6FF` dots and rings) marks anything Ondra said, drafted, booked, summarised or suggested, always with a label naming it ("Sent by Ondra"). Blue is atmosphere and provenance, never a loud fill. Actions are white pills on the marketing site (`btn-primary`: `#FFFFFF` with `#0A0A0A` text; founder, 2026-12-03, so the one action stands out from the warm photography) and champagne pills in the dashboard until it follows (`#EAD9B5` with near-black text), plus ghost pills (`btn-quiet`). No saturated blue buttons anywhere.
 
 <!-- rule:red-is-rare -->
 **Red is rare.** Red (`overdue` / `overdue-subtle`) means overdue and nothing else. VIPs are marked in ink, not red: a "VIP" tag (`VipTag`) and a ring on their initials (founder, 2026-11-27; the crown is gone). Errors use ink with a clear message, destructive buttons use an outline and an explicit verb, bad deltas are muted grey with a down arrow.

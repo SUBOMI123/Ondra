@@ -1207,3 +1207,19 @@ STATUS "Known gaps".
   It now faces the desk and the door. The executive desk was a solid block, so it is now solid towards the door and
   open underneath on the owner's side, the chair stands 0.85 m from the desk's centre, and the desk phone (with the
   red VIP light and the "Your office" label anchor) moved 0.36 m nearer the owner's right hand.
+
+## 2026-12-03: White buttons and a black hero on the site; the walk tells the people story
+
+- Primary buttons on the marketing site are white (`--color-frost: #fff`, text `#0a0a0a`), not champagne. The page
+  is mostly warm photography (amber floor, lamps, walnut), and a champagne button is the same hue, so it melted into
+  it; white is the only non-warm thing on the page, so "Book a demo" is what the eye finds. The warmth now comes from
+  the photography, and blue stays Ondra's alone. Ghost-button rings and people's labels are white to match. The
+  dashboard (`apps/web`) keeps champagne for now. Alternatives mocked on the real page: champagne (kept), cool or
+  navy palettes (rejected: blue is the AI, and navy is Numa's look), and a gray frosted panel behind the headline
+  (rejected: a template look, and on phones it fills the screen).
+- The hero's overlay is plain black at 40% over walk frame 54 (the aisle, people at their desks, Ondra's blue line),
+  not the espresso tint, the 55% image and the amber glow. The walk's new first frame is a close-up of the reception
+  monitor, and any headline over it sits on the monitor's own text.
+- The floor tour follows the new walk: Ondra answers at reception, then sales goes to Daniel, service to Maria and
+  VIPs to your office. Captions, labels and alt text say so (no more "an AI agent at every desk"); people's labels
+  are white, Ondra's blue. The stills (`public/floor`) are frames 20, 76, 108 and 164.

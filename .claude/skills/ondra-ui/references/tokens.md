@@ -12,7 +12,7 @@ Tailwind v4, CSS-first. Tokens live in one `@theme` block. Until `packages/ui` e
 | `line` / `line-strong` | warm white 9% / 18% | Hairlines, ghost-pill outlines |
 | `dusk` | `#F2A33A` | Sodium glow off the floor (hero), and "held back" policy flags. Never a button |
 | `fg` / `fg-2` / `muted-foreground` | `#F6EFE3` / `#D9CFBF` / `#A99D8B` | Text levels |
-| `frost` / `on-frost` | `#EAD9B5` (champagne) / `#1B140B` | Primary pill buttons |
+| `frost` / `on-frost` | Site: `#FFFFFF` / `#0A0A0A` (founder, 2026-12-03). Dashboard: `#EAD9B5` (champagne) / `#1B140B` until it follows | Primary pill buttons |
 | `brand` / `ai` / `ai-subtle` | `#8AA6FF` / `#B3C5FF` / `#121B36` | Ondra and anything the AI did |
 | `vip` / `vip-subtle` | `#FF6B6B` / `#321416` | VIPs and overdue only |
 | `ok` | `#4ADE9A` | Positive deltas, Answer buttons |
