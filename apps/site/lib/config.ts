@@ -10,3 +10,7 @@ export const SIGN_IN_URL = `${APP_URL}/login`;
 // and terms name it, so it must match the registration exactly ("Ondra", a sole proprietor brand, approved 2026-11-26).
 export const BRAND_NAME = process.env.NEXT_PUBLIC_BRAND_NAME || "Ondra";
 export const TEXT_NUMBER = "(707) 306-8599";
+
+/** Bump when the 3D walk is re-rendered (public/walk, public/walk-portrait): the frames keep their names and browsers
+ * cache them for hours, so a new version string makes every browser fetch the new render. */
+export const WALK_VERSION = "2026-12-02";

@@ -21,7 +21,7 @@ import { Briefing, PolicyCheck, SalesThread, ServiceCall, VipCall } from "@/comp
 import SiteFooter from "@/components/SiteFooter";
 import StickyNav from "@/components/StickyNav";
 import { VipTag } from "@/components/vip";
-import { CONTACT_EMAIL, SIGN_IN_URL } from "@/lib/config";
+import { CONTACT_EMAIL, SIGN_IN_URL, WALK_VERSION } from "@/lib/config";
 
 export default function Home() {
   return (
@@ -117,9 +117,9 @@ function Hero() {
           plain black layer keeps the headline readable and lets the showroom's own warm light show (founder,
           2026-12-03: black, not the earlier espresso tint and amber glow). */}
       <picture>
-        <source media="(max-aspect-ratio: 6/5)" srcSet="/walk-portrait/frame_0054.jpg" />
+        <source media="(max-aspect-ratio: 6/5)" srcSet={`/walk-portrait/frame_0054.jpg?v=${WALK_VERSION}`} />
         <img
-          src="/walk/frame_0054.jpg"
+          src={`/walk/frame_0054.jpg?v=${WALK_VERSION}`}
           width={1600}
           height={900}
           alt=""

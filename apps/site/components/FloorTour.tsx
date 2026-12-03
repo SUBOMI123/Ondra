@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { WALK_VERSION } from "@/lib/config";
+
 /**
  * The walk through the dealership.
  *
@@ -174,7 +176,7 @@ const WALK_CAPTIONS: WalkCaption[] = [
 ];
 const OUTRO_FROM = 170;
 
-const frameUrl = (set: string, f: number) => `/${set}/frame_${String(f).padStart(4, "0")}.jpg`;
+const frameUrl = (set: string, f: number) => `/${set}/frame_${String(f).padStart(4, "0")}.jpg?v=${WALK_VERSION}`;
 /** 0 outside the window, 1 inside, easing over `ramp` frames at each end */
 const windowed = (f: number, [a, b]: [number, number], ramp = 6) => smooth(clamp((f - a) / ramp)) * (1 - smooth(clamp((f - (b - ramp)) / ramp)));
 
@@ -215,7 +217,7 @@ function Cinematic() {
     const load = () => {
       if (started) return;
       started = true;
-      fetch(`/${set}/anchors.json`)
+      fetch(`/${set}/anchors.json?v=${WALK_VERSION}`)
         .then((r) => r.json())
         .then((a: Anchors) => {
           anchors = a;

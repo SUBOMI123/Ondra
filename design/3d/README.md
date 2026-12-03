@@ -54,3 +54,9 @@ Carla is Maria (Service, typing). Never commit the scans or their textures.
 
 - **Cars:** four Blend Swap models are in use and shipped (see `docs/DECISIONS.md`, 2026-11-25, for the licence risk the founder accepted). If an author objects, swap in the Mustang or a licensed model (CGTrader, TurboSquid, BlenderKit) and re-render.
 - **Final renders** are much faster on a GPU. CPU here takes about 3 minutes per 1280px frame at 96 samples. See `LAPTOP.md` for rendering on your own machine.
+
+## After a re-render
+
+Copying new frames into `apps/site/public/walk` and `walk-portrait`? Bump `WALK_VERSION` in `apps/site/lib/config.ts`
+(today's date). The frames keep their names and browsers cache them for hours, so without it visitors keep seeing the
+old walk.
